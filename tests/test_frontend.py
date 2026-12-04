@@ -128,3 +128,13 @@ def test_tile_animations_respect_reduced_motion(html):
     assert '@media (hover: hover)' in motion and '.Service:hover' in motion
     assert 'transition' not in html[html.index('.Service {'):html.index('.Service.Program')]  # only inside the media query
     assert re.search(r'class="Service[^>]*style="[^"]*--col: 1;', html)  # wave delay per column
+
+
+def test_original_author_is_credited(html):
+    # The project started as Jerry Hargrove's aws-periodic-table (2019)
+    original = 'https://github.com/Dad-0ps/aws-periodic-table'
+    footer = html[html.index('class="FooterContent"'):]
+    assert 'Jerry Hargrove' in footer and original in footer
+    with open(os.path.join(PERIODIC, '..', 'README.md'), encoding='utf-8') as f:
+        readme = f.read()
+    assert 'Jerry Hargrove' in readme and original in readme

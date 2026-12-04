@@ -2,6 +2,8 @@
 
 Generate an HTML "Periodic Table of Amazon Web Services" by scraping service information from AWS. This project creates a Lambda function that runs monthly to regenerate the table and upload it to an S3 bucket.
 
+Inspired by [aws-periodic-table](https://github.com/Dad-0ps/aws-periodic-table) by Jerry Hargrove (2019). The original stopped working when AWS rebuilt its products page; this version was rebuilt from it.
+
 ## Features
 
 - **Multiple Data Sources**: 
