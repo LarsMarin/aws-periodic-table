@@ -41,6 +41,30 @@ key_prefix = key.rsplit('.', 1)[0] if '.' in key else key
 # Initialisiere S3-Client
 s3 = boto3.client('s3')
 
+# CloudFront distribution to invalidate after upload (optional, as in deploy.sh)
+cloudfront_id = os.environ.get('cloudfront_id', '')
+
+
+def invalidate_cloudfront(paths, distribution_id=None, client=None):
+    """Invalidate the uploaded HTML paths so the monthly run is visible at once."""
+    distribution_id = cloudfront_id if distribution_id is None else distribution_id
+    if not distribution_id or not paths:
+        return None
+    client = client or boto3.client('cloudfront')
+    items = sorted({'/' + p.lstrip('/') for p in paths})
+    try:
+        resp = client.create_invalidation(
+            DistributionId=distribution_id,
+            InvalidationBatch={'Paths': {'Quantity': len(items), 'Items': items},
+                               'CallerReference': f"periodic-{datetime.now().strftime('%Y%m%d%H%M%S%f')}"})
+        inv_id = resp['Invalidation']['Id']
+        print(f"CloudFront invalidation {inv_id} started for {items}")
+        return inv_id
+    except Exception as e:
+        # Upload already succeeded; stale cache expires via s-maxage anyway
+        print(f"WARNING: CloudFront invalidation failed: {e}")
+        return None
+
 # Reserve keywords for special cases, including single and 3-letter symbols
 reserved_symbols = {
   "Mx"  : "Apache MXNet on AWS",
@@ -1007,6 +1031,8 @@ def lambda_handler(event, context):
         except Exception as e:
             print(f"WARNING: Failed to upload PWA assets: {e}")
 
+    uploaded = []  # S3 keys to invalidate in CloudFront
+
     # Speichern der generierten HTML-Dateien
     for filename, html_content in html_files.items():
         if bucket:  # Wenn S3-Bucket konfiguriert ist
@@ -1018,10 +1044,11 @@ def lambda_handler(event, context):
                 s3.put_object(
                     ContentType='text/html',
                     ContentEncoding='gzip',
-                    CacheControl='public, max-age=300, s-maxage=3600',  # short TTL: Lambda does not invalidate CloudFront
+                    CacheControl='public, max-age=300, s-maxage=3600',  # short TTL: fallback if invalidation fails
                     Body=compressed_html,
                     Bucket=bucket,
                     Key=filename)
+                uploaded.append(filename)
                 
                 # Berechne Komprimierungsrate
                 compression_ratio = (1 - len(compressed_html) / len(html_bytes)) * 100
@@ -1054,10 +1081,11 @@ def lambda_handler(event, context):
                 s3.put_object(
                     ContentType='text/html',
                     ContentEncoding='gzip',
-                    CacheControl='public, max-age=300, s-maxage=3600',  # short TTL: Lambda does not invalidate CloudFront
+                    CacheControl='public, max-age=300, s-maxage=3600',  # short TTL: fallback if invalidation fails
                     Body=compressed_html,
                     Bucket=bucket,
                     Key=key)  # Standarddateiname (meistens index.html)
+                uploaded.append(key)
                 
                 compression_ratio = (1 - len(compressed_html) / len(html_bytes)) * 100
                 print(f"Standarddatei {key} wurde in S3-Bucket {bucket} hochgeladen (komprimiert: {compression_ratio:.1f}% kleiner)")
@@ -1068,6 +1096,8 @@ def lambda_handler(event, context):
                     print(f"Standarddatei {key} wurde lokal gespeichert")
                 except Exception as e:
                     print(f"Fehler beim lokalen Speichern der Standarddatei {key}: {e}")
+
+    invalidate_cloudfront(uploaded)
 
 # Wenn das Skript direkt ausgeführt wird (nicht als Lambda)
 if __name__ == "__main__":

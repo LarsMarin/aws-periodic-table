@@ -152,7 +152,7 @@ The mustache templates receive these key variables:
 3. Stack deploys Lambda function with execution role
 4. Lambda function runs monthly on the 1st at 00:00 UTC via CloudWatch Events (`cron(0 0 1 * ? *)`)
 5. Generated HTML files are uploaded to S3 and compressed with Gzip
-6. CloudFront cache is invalidated if distribution ID is configured
+6. CloudFront cache is invalidated by the Lambda itself on every run (also the monthly one) if the stack parameter `CloudFrontId` is set; `deploy.sh` passes `CLOUDFRONT_ID` and also invalidates. The role gets `cloudfront:CreateInvalidation` only for that distribution
 
 ### IAM Constraints
 

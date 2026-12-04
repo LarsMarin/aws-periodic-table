@@ -316,7 +316,7 @@ python3 create_base64_images.py
 
 ## Scheduled Execution
 
-The Lambda function runs monthly on the 1st at 00:00 UTC via CloudWatch Events (`cron(0 0 1 * ? *)`). The monthly run does not invalidate CloudFront; `deploy.sh` does. The schedule can be modified in `infrastructure/template.yaml`.
+The Lambda function runs monthly on the 1st at 00:00 UTC via CloudWatch Events (`cron(0 0 1 * ? *)`). After uploading, the Lambda invalidates the HTML files in CloudFront, like `deploy.sh`, if the stack parameter `CloudFrontId` is set (`deploy.sh` passes `CLOUDFRONT_ID` from `deploy.config`). The schedule can be modified in `infrastructure/template.yaml`.
 
 ## Troubleshooting
 

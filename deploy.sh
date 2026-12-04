@@ -219,6 +219,11 @@ DEPLOY_CMD="aws --region $REGION cloudformation deploy \
     --capabilities CAPABILITY_IAM \
     --parameter-overrides Bucket=$OUTPUT_BUCKET Key=$OUTPUT_KEY"
 
+# Lambda invalidates CloudFront itself after each (also the monthly) run
+if [ -n "$CLOUDFRONT_ID" ]; then
+    DEPLOY_CMD="$DEPLOY_CMD CloudFrontId=$CLOUDFRONT_ID"
+fi
+
 if [ "$FORCE" = true ]; then
     DEPLOY_CMD="$DEPLOY_CMD --no-fail-on-empty-changeset"
 fi

@@ -192,3 +192,25 @@ def test_legend_is_filter_ui():
     assert 'class="LegendLabels LegendChips"' in tpl  # small screens: chip bar above the grid
     assert '<details class="LegendBar">' in tpl  # collapsible, closed by default
     assert 'id="legend-reset"' not in tpl  # two legends: reset buttons by class, no duplicate id
+
+
+def test_cloudfront_invalidation_covers_uploaded_paths():
+    from unittest.mock import MagicMock
+    from lambda_handler import invalidate_cloudfront
+    cf = MagicMock()
+    cf.create_invalidation.return_value = {'Invalidation': {'Id': 'I1'}}
+    assert invalidate_cloudfront(['index_esc.html', 'index.html', 'index.html'], 'D1', cf) == 'I1'
+    kwargs = cf.create_invalidation.call_args.kwargs
+    assert kwargs['DistributionId'] == 'D1'
+    assert kwargs['InvalidationBatch']['Paths'] == {'Quantity': 2, 'Items': ['/index.html', '/index_esc.html']}
+
+
+def test_cloudfront_invalidation_skipped_without_id_or_uploads_and_never_raises():
+    from unittest.mock import MagicMock
+    from lambda_handler import invalidate_cloudfront
+    cf = MagicMock()
+    assert invalidate_cloudfront(['index.html'], '', cf) is None
+    assert invalidate_cloudfront([], 'D1', cf) is None
+    cf.create_invalidation.assert_not_called()
+    cf.create_invalidation.side_effect = Exception('AccessDenied')
+    assert invalidate_cloudfront(['index.html'], 'D1', cf) is None

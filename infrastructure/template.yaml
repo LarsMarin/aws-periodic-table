@@ -6,6 +6,13 @@ Parameters:
     Type: String
   Key:
     Type: String
+  CloudFrontId:
+    Type: String
+    Default: ''
+    Description: CloudFront distribution to invalidate after each run (empty = none)
+
+Conditions:
+  HasCloudFront: !Not [!Equals [!Ref CloudFrontId, '']]
 
 Resources:
 
@@ -47,6 +54,12 @@ Resources:
                   - !Sub 'arn:aws:s3:::${Bucket}/manifest.json'
                   - !Sub 'arn:aws:s3:::${Bucket}/sw.js'
                   - !Sub 'arn:aws:s3:::${Bucket}/icon-*.png'
+              - !If
+                - HasCloudFront
+                - Effect: Allow
+                  Action: cloudfront:CreateInvalidation
+                  Resource: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontId}'
+                - !Ref AWS::NoValue
 
   ProductScraper:
     Type: AWS::Serverless::Function
@@ -60,6 +73,7 @@ Resources:
         Variables:
           bucket: !Ref Bucket
           key: !Ref Key
+          cloudfront_id: !Ref CloudFrontId
 
   ProductScraperSchedule:
     Type: AWS::Events::Rule
