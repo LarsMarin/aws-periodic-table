@@ -143,6 +143,9 @@
       border: .15vw solid;
       text-align: center;
     }
+
+    /* Programs & offerings are not services: dashed frame */
+    .Service.Program { border-style: dashed; }
     
     .Prefix {
       margin: 2px;
@@ -737,7 +740,7 @@
         </div>
         {{#categories}}
         {{#services}}
-        <div class="Service {{category}}" style="grid-column: {{column}}; grid-row: {{row}};" data-service-name="{{full_name}}">
+        <div class="Service {{category}}{{#program}} Program{{/program}}" style="grid-column: {{column}}; grid-row: {{row}};" data-service-name="{{full_name}}">
           <a href="{{{link}}}" target="_blank">
             <div class="Prefix">{{prefix}}</div>
             <div class="Symbol {{category}}">{{symbol}}</div>

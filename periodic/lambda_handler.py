@@ -2,8 +2,10 @@ import os, sys
 # Add lib directory to path
 sys.path.append(os.path.join(os.path.dirname(__file__), 'lib'))
 
-import re, json, boto3, pystache, gzip
+import re, json, boto3, pystache, gzip, colorsys
+import xml.etree.ElementTree as ET
 from datetime import datetime
+from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 from requests import get
 
@@ -83,85 +85,88 @@ preferred_names = {
   "Serverless Application Repository":"Serverless App Repo"
 }
 
-# Load ESC services dynamically from docs.aws.eu
-def load_esc_services():
+ESC_DOCS_BASE = 'https://docs.aws.eu'
+
+# ESC catalog cache: loaded once per Lambda execution
+_ESC_CATALOG = None
+
+
+def _parse_esc_catalog(xml_data):
+    """Services from the 'Product guides & references' section of docs.aws.eu.
+    Returns [{name, category, link, desc}], first occurrence wins (services are cross-listed)."""
+    if '<!DOCTYPE' in xml_data or '<!ENTITY' in xml_data:
+        raise ValueError('ESC catalog XML contains a DTD - refusing to parse (entity expansion)')
+    root = ET.fromstring(xml_data)
+    catalog, seen = [], set()
+    for section in root.iter('section'):
+        if section.get('id') != 'products':
+            continue
+        for card in section.iter('list-card'):
+            category = ' '.join((card.findtext('title') or '').split())
+            for item in card.iter('list-card-item'):
+                name = ' '.join((item.findtext('title') or '').split())
+                key = service_key(name)
+                if not name or key in seen or is_non_service(name):
+                    continue
+                seen.add(key)
+                catalog.append({
+                    'name': name,
+                    'category': category,
+                    'link': urljoin(ESC_DOCS_BASE + '/', item.get('href', '')),
+                    'desc': ' '.join((item.findtext('abstract') or '').split()),
+                })
+    return catalog
+
+
+def load_esc_catalog():
     """
-    Load the list of services available in AWS European Sovereign Cloud.
-    Fetches dynamically from docs.aws.eu documentation page.
-    Falls back to esc_services.json if dynamic fetch fails.
+    Load the services available in AWS European Sovereign Cloud from docs.aws.eu.
+    Falls back to esc_services.json if the dynamic fetch fails.
     """
+    global _ESC_CATALOG
+    if _ESC_CATALOG is not None:
+        return _ESC_CATALOG
     try:
         print("Fetching ESC services from docs.aws.eu...")
-        
         import urllib.parse
-        
-        esc_url = 'https://docs.aws.eu/'
-        response = get(esc_url, headers=HEADERS, timeout=20)
+        response = get(ESC_DOCS_BASE + '/', headers=HEADERS, timeout=20)
         response.raise_for_status()
-        
         soup = BeautifulSoup(response.content, 'html.parser')
-        
         xml_input = soup.find('input', {'id': 'landing-page-xml'})
         if xml_input and xml_input.get('value'):
-            xml_data = urllib.parse.unquote(xml_input['value'])
-            
-            title_pattern = r'<title>\s*([^<]+?)\s*</title>'
-            matches = re.findall(title_pattern, xml_data)
-            
-            # Only filter out obvious non-service entries
-            excluded_entries = {
-                'Welcome to AWS Documentation', 'Featured content',
-                'Getting started with AWS European Sovereign Cloud Regions'
-            }
-            
-            esc_services = set()
-            for match in matches:
-                service_name = match.strip()
-                # Clean up whitespace issues
-                service_name = ' '.join(service_name.split())
-                
-                if (service_name and
-                    len(service_name) < 100 and
-                    service_name not in excluded_entries and
-                    not service_name.startswith('Getting started')):
-                    esc_services.add(service_name)
-            
-            if len(esc_services) >= 50:  # Expect at least 50 real services
-                print(f"Fetched {len(esc_services)} ESC services dynamically")
-                return esc_services
-        
+            catalog = _parse_esc_catalog(urllib.parse.unquote(xml_input['value']))
+            if len(catalog) >= 50:  # Expect at least 50 real services
+                print(f"Fetched {len(catalog)} ESC services dynamically")
+                _ESC_CATALOG = catalog
+                return catalog
         print("Dynamic fetch returned insufficient data")
-        
     except Exception as e:
         print(f"Dynamic fetch failed: {e}")
-    
-    # Fallback to esc_services.json
+
     print("Using fallback ESC service list from esc_services.json")
     try:
         esc_json_path = os.path.join(os.path.dirname(__file__), 'esc_services.json')
         with open(esc_json_path, 'r', encoding='utf-8') as f:
             esc_data = json.load(f)
-            services = esc_data.get('services', [])
-            if services:
-                warning = check_esc_freshness(esc_data.get('updated', ''))
-                if warning:
-                    print(warning)
-                print(f"Loaded {len(services)} services from esc_services.json")
-                return set(services)
+        warning = check_esc_freshness(esc_data.get('updated', ''))
+        if warning:
+            print(warning)
+        # Older files list bare names; keep them usable
+        catalog = [e if isinstance(e, dict) else
+                   {'name': e, 'category': 'Other', 'link': ESC_DOCS_BASE + '/', 'desc': ''}
+                   for e in esc_data.get('services', [])]
+        catalog = [e for e in catalog if not is_non_service(e['name'])]
+        print(f"Loaded {len(catalog)} services from esc_services.json")
+        _ESC_CATALOG = catalog
+        return catalog
     except Exception as e:
-        print(f"Failed to load esc_services.json: {e}")
-    
-    # Final fallback to minimal known list
-    print("Using minimal fallback ESC service list")
-    return {
-        'Amazon EC2', 'AWS Lambda', 'Amazon ECS', 'Amazon EKS',
-        'Amazon S3', 'Amazon EBS', 'Amazon RDS', 'Amazon Aurora',
-        'Amazon DynamoDB', 'Amazon VPC', 'AWS KMS',
-        'AWS Private Certificate Authority', 'Amazon Bedrock'
-    }
+        print(f"ERROR: Failed to load esc_services.json: {e}")
+    return []
 
-# ESC services cache - will be populated when needed
-ESC_SERVICES = None
+
+def load_esc_services():
+    """Names of all ESC services (used for the ESC highlight filter on the global tabs)."""
+    return {e['name'] for e in load_esc_catalog()}
 
 # Default colors
 colors = ["#834187", "#878541", "#458741", "#874145",
@@ -169,14 +174,109 @@ colors = ["#834187", "#878541", "#458741", "#874145",
           "#ef8d22", "#2c22ef", "#ef22e5", "#e5ef22",
           "#fcc438", "#8d38fc", "#fc38a7", "#a7fc38",
           "#7ab648", "#b6487a", "#b66548", "#48adb6",
-          "#3aa6dd", "#dd703a", "#ddc23a", "#a73add"]
+          "#3aa6dd", "#dd703a", "#ddc23a", "#a73add",
+          "#9a9a9a"]
+
+# Canonical categories, each with a fixed palette color so a category looks the same on every tab.
+CANONICAL_CATEGORIES = [
+    "Analytics", "Application Integration", "Artificial Intelligence", "Business Applications",
+    "Cloud Financial Management", "Compute", "Containers", "Databases", "Developer Tools",
+    "End User Computing", "Front-End Web & Mobile", "Games", "Internet of Things",
+    "Management & Governance", "Media Services", "Migration & Transfer", "Multicloud & Hybrid",
+    "Networking & Content Delivery", "Quantum Technologies", "Satellite",
+    "Security, Identity & Compliance", "Storage", "Blockchain", "Other",
+    "Programs & Offerings",  # gray, shown last, dashed tiles
+]
+PROGRAMS_CATEGORY = "Programs & Offerings"
+assert len(CANONICAL_CATEGORIES) <= len(colors)
+
+
+def _category_key(name):
+    return re.sub(r'[^a-z0-9]+', ' ', (name or '').lower()).strip()
+
+
+# Category names, slugs and doc headings from all sources -> canonical name
+_CATEGORY_SYNONYMS = {_category_key(c): c for c in CANONICAL_CATEGORIES}
+_CATEGORY_SYNONYMS.update({
+    'artificial intelligence ai': 'Artificial Intelligence', 'machine learning': 'Artificial Intelligence',
+    'ai ml': 'Artificial Intelligence', 'ai': 'Artificial Intelligence',
+    'networking': 'Networking & Content Delivery', 'networking content dev': 'Networking & Content Delivery',
+    'security': 'Security, Identity & Compliance', 'security identity': 'Security, Identity & Compliance',
+    'cryptography pki': 'Security, Identity & Compliance',
+    'data analytics': 'Analytics',
+    'end user computing euc': 'End User Computing', 'euc': 'End User Computing',
+    'migration': 'Migration & Transfer', 'migration modernization': 'Migration & Transfer',
+    'management tools': 'Management & Governance', 'mgmt govern': 'Management & Governance',
+    'operations': 'Management & Governance', 'cloud operations': 'Management & Governance',
+    'aws management console': 'Management & Governance', 'general reference': 'Management & Governance',
+    'architecture strategy': 'Management & Governance', 'arch strategy': 'Management & Governance',
+    'game tech': 'Games', 'mobile': 'Front-End Web & Mobile', 'database': 'Databases',
+    'aerospace satellite': 'Satellite', 'cost mgmt': 'Cloud Financial Management',
+    'serverless': 'Compute', 'devtools': 'Developer Tools',
+    'app integration': 'Application Integration', 'business apps': 'Business Applications',
+    'iot': 'Internet of Things', 'quantum': 'Quantum Technologies',
+    'customer experience': 'Business Applications', 'supply chain': 'Business Applications',
+    'marketplace': 'Other', 'aws marketplace listing': 'Other',
+})
+
+
+def canonical_category(name):
+    return _CATEGORY_SYNONYMS.get(_category_key(name)) or (name or '').strip() or 'Other'
+
+
+def category_class(cname):
+    return re.sub(r"[^A-Za-z0-9-]", '', cname)  # must be a valid CSS class
+
+
+def category_color(cname):
+    if cname in CANONICAL_CATEGORIES:
+        return colors[CANONICAL_CATEGORIES.index(cname)]
+    print(f"WARNING: unknown category {cname!r} - add it to _CATEGORY_SYNONYMS")
+    hue = (sum(map(ord, cname)) * 0.618033988749895) % 1  # stable color derived from the name
+    r, g, b = colorsys.hls_to_rgb(hue, 0.5, 0.65)
+    return '#%02x%02x%02x' % (int(r * 255), int(g * 255), int(b * 255))
+
+
+def new_category(cname):
+    return {"name": cname, "services": [], "color": category_color(cname), "class": category_class(cname)}
+
+
+def make_service(full_name, desc, link, cclass, symbols):
+    prefix, clean_name = parse_name(full_name)
+    clean_name = _ESC_SHORT_NAMES.get(clean_name, clean_name)
+    symbol = create_symbol(symbols, clean_name)
+    clean_name = preferred_names.get(clean_name, clean_name)
+    return {
+        'name': clean_name,
+        'full_name': full_name,  # Original full name for ESC filtering
+        'desc': desc,
+        'link': link or '',
+        'prefix': prefix,
+        'symbol': symbol,
+        'category': cclass,
+        'long': len(clean_name) > 11,
+        'reallong': len(clean_name) > 20,
+        'program': is_program(full_name),
+    }
 
 # Parse prefix and name
+# service_key -> 'AWS' | 'Amazon', learned from Directory API titles (filled by get_data_from_directory,
+# which lambda_handler runs before the other sources). Scraped nav titles carry no prefix.
+# Seeded with official prefixes of services the Directory API does not list.
+_KNOWN_PREFIXES = {
+    'billing & cost management': 'AWS', 'resource explorer': 'AWS', 'internet of things': 'AWS',
+    'software development kits': 'AWS', 'elemental inference': 'AWS', 'b2b data interchange': 'AWS',
+    'elastic vmware service': 'Amazon', 'fsx for netapp ontap': 'Amazon', 'relational database service': 'Amazon',
+    'workspaces desktop as a service': 'Amazon', 'workspaces secure browser': 'Amazon',
+}
+
+
 def parse_name(name):
     search = re.search(r"(AWS|Amazon)*\s*(.*)", name)
-    prefix = search.group(1) or 'AWS'
+    # Unknown prefix stays empty: "Elastic Load Balancing" or "Kiro" have none
+    prefix = search.group(1) or _KNOWN_PREFIXES.get(service_key(name), '')
     name = search.group(2)
-    name = name.split("(",2)[0].strip()
+    name = re.sub(r"\s*\([^)]*\)", "", name).strip()  # keep text after "(MSK)", e.g. "Serverless"
     return prefix, name
 
 def strip_prefix(name):
@@ -194,13 +294,59 @@ def _normalize_for_esc(name):
 
 # ponytail: explicit alias dict for services where Directory API uses abbreviations
 # but ESC list uses full names. Only needed when normalization cannot bridge the gap.
-_ESC_NAME_ALIASES = {
-    'EC2': 'Elastic Compute Cloud',
-    'RDS': 'Relational Database Service',
-    'VPC': 'Virtual Private Cloud',
-    'VPN': 'Virtual Private Network',
+_ESC_SHORT_NAMES = {
+    'Elastic Compute Cloud': 'EC2',
+    'Relational Database Service': 'RDS',
+    'Virtual Private Cloud': 'VPC',
+    'Virtual Private Network': 'VPN',
 }
+_ESC_NAME_ALIASES = {short: full for full, short in _ESC_SHORT_NAMES.items()}
+_ESC_NAME_ALIASES.update({  # names used by Directory API / scraped nav -> docs.aws.eu
+    'End User Messaging': 'End User Messaging SMS',
+    'S3': 'Simple Storage Service',
+    'Billing & Cost Management': 'Billing and Cost Management',
+})
 
+# docs.aws.eu files Amazon Q under "AWS Management Console"
+_ESC_CATEGORY_OVERRIDES = {'Q': 'Artificial Intelligence'}
+
+# Programs, features, instance types, docs pages and duplicates that are not services.
+# Matched case-insensitively on the normalized name (no AWS/Amazon prefix, no trailing parenthetical).
+NON_SERVICES = {n.lower() for n in [
+    # Directory API: features and duplicates of other entries
+    'Control Tower Data Residency Guardrails', 'The next generation of Amazon SageMaker',
+    'Automated data-prep for Amazon QuickSight Q', 'EC2 C7g Instances & Graviton3',
+    'EC2 Spot Instances', 'NVIDIA GPU-based Amazon EC2 Instances',
+    'FSx Intelligent-Tiering for FSx for OpenZFS', 'MemoryDB Multi-Region',
+    'Q in AWS Supply Chain', 'Q Developer Code Reviewer', 'Q Developer Code Comprehension',
+    'Q Code Transformation', 'Q in QuickSight', 'Q Business index', 'Trainium2',
+    'S3 Express One Zone', 'Personal Health Dashboard',
+    # Scraped navigation: umbrella entry duplicating the individual Connect tiles
+    'The Amazon Connect Family',
+    # docs.aws.eu: documentation pages and tools
+    'Service Endpoints', 'Security Documentation', 'Pricing Calculator', 'Tools for PowerShell',
+]}
+
+
+# Programs and offerings (not services): shown in their own category with dashed tiles.
+PROGRAMS = {n.lower() for n in [
+    'Migration Acceleration Program', 'Experience-Based Acceleration',
+    'Optimization and Licensing Assessment', 'WorkSpaces for VDI partners', 'Buy with AWS',
+]}
+
+
+def is_program(name):
+    return service_key(name) in PROGRAMS
+
+
+def is_non_service(name):
+    n = service_key(name)
+    return n in NON_SERVICES or n.startswith('sdk for ')
+
+
+def service_key(name):
+    """Dedupe key: 'AWS Control Tower' and 'Control Tower' are the same service."""
+    return _normalize_for_esc(name).lower()
 
 def check_esc_freshness(updated_str):
     """Return warning string if esc_services.json fallback is >30 days old, else None."""
@@ -261,7 +407,7 @@ def generate_service_worker(cache_version):
         "               '/index_scrape.html', '/index_esc.html', '/manifest.json'];\n"
         "\n"
         "self.addEventListener('install', e => e.waitUntil(\n"
-        "  caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())\n"
+        "  caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting())\n"
         "));\n"
         "\n"
         "self.addEventListener('activate', e => e.waitUntil(\n"
@@ -312,58 +458,33 @@ def upload_pwa_assets(bucket_name, cache_version):
 # 2. Create a 2 letter symbol using first letters of words in name
 # 3. Create a 2 letter symbol using fallback sequence if needed (handles 1-letter names)
 def create_symbol(symbols, name):
+    """Unique symbol within one tab (`symbols` maps symbol -> name for that tab)."""
+    reserved = reserved_services.get(name)
+    if reserved and reserved not in symbols:
+        symbols[reserved] = name
+        return reserved
 
-    symbol = ""
-    if name in reserved_services:
-      # We have a specific symbol to use for this service
-      symbol = reserved_services[name]
-      symbols[symbol] = name
-    else:
-      cleaned = re.sub(r"[&,-/.]", '', name)
-      words = cleaned.split(' ')
-      words = [ elem for elem in words if not elem.islower() ]
+    def free(candidate):
+        # Reserved symbols stay free for their own service
+        return candidate not in symbols and candidate not in reserved_symbols
 
-      # Build candidate character pool from words
-      initials = [ w[0:1] for w in words if w ]
-      tails = [ w[1:] for w in words if len(w) > 1 ]
-      chars = "".join(initials + tails)
+    cleaned = re.sub(r"[&,-/.]", '', name)
+    words = [w for w in cleaned.split(' ') if w and not w.islower()]
+    chars = "".join([w[0:1] for w in words] + [w[1:] for w in words if len(w) > 1])
 
-      # Primary strategy: combine first char with following chars from pool
-      for idx, first in enumerate(chars):
-        first_up = first.upper()
-        # prefer combining with subsequent chars
-        for char in chars[idx+1:]:
-          candidate = first_up + char.lower()
-          if candidate not in symbols:
-            symbols[candidate] = name
-            reserved_services[name] = candidate
-            symbol = candidate
-            break
-        if symbol:
-          break
-
-      # Fallback for very short names, e.g., "Q": allow single-letter or synthesize pairs
-      if not symbol and chars:
+    candidates = [first.upper() + char.lower()
+                  for idx, first in enumerate(chars) for char in chars[idx + 1:]]
+    if chars:
         first_up = chars[0].upper()
-        # Try single-letter if free
-        if first_up not in symbols:
-          symbols[first_up] = name
-          reserved_services[name] = first_up
-          symbol = first_up
-        else:
-          # Try first letter + a fallback sequence
-          for suf in list('abcdefghijklmnopqrstuvwxyz') + list('ABCDEFGHIJKLMNOPQRSTUVWXYZ') + ['1','2','3']:
-            candidate = first_up + suf
-            if candidate not in symbols:
-              symbols[candidate] = name
-              reserved_services[name] = candidate
-              symbol = candidate
-              break
+        candidates += [first_up] + [first_up + suf for suf in
+                                    'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789']
+    for candidate in candidates:
+        if free(candidate):
+            symbols[candidate] = name
+            return candidate
 
-    if not symbol:
-      print("Couldn't generate symbol for %s: %s" % (name, chars if 'chars' in locals() else name))
-
-    return symbol
+    print("Couldn't generate symbol for %s: %s" % (name, chars))
+    return ""
 
 # Funktion zum Sammeln von Daten aus der Verzeichnis-API
 def get_data_from_directory():
@@ -381,34 +502,18 @@ def get_data_from_directory():
     if len(items) < 50:
         print(f"WARNING: Directory API returned only {len(items)} items — possible pagination failure or API issue")
 
-    # Group items into categories using aws-technology-categories (preferred),
-    # falling back to aws-tech-category / badge, else 'Other'.
-    def friendly_from_slug(slug):
-        mapping = {
-            'analytics': 'Analytics', 'data-analytics': 'Analytics',
-            'compute': 'Compute',
-            'storage': 'Storage',
-            'networking-content-dev': 'Networking', 'networking': 'Networking',
-            'devtools': 'Developer Tools', 'developer-tools': 'Developer Tools',
-            'mgmt-govern': 'Management & Governance', 'management-governance': 'Management & Governance',
-            'ai-ml': 'Artificial Intelligence (AI)', 'machine-learning': 'Artificial Intelligence (AI)', 'ai': 'Artificial Intelligence (AI)',
-            'databases': 'Databases',
-            'app-integration': 'Application Integration', 'application-integration': 'Application Integration',
-            'media-services': 'Media Services',
-            'iot': 'Internet of Things',
-            'migration': 'Migration',
-            'euc': 'End-User Computing (EUC)', 'end-user-computing-euc': 'End-User Computing (EUC)',
-            'business-apps': 'Business Applications', 'business-applications': 'Business Applications',
-            'arch-strategy': 'Architecture Strategy', 'architecture-strategy': 'Architecture Strategy',
-            'satellite': 'Aerospace & Satellite', 'aerospace-satellite': 'Aerospace & Satellite',
-            'quantum': 'Quantum Technologies',
-            'blockchain': 'Blockchain',
-            'games': 'Game Tech', 'game-tech': 'Game Tech',
-            'cost-mgmt': 'Cloud Financial Management', 'cloud-financial-management': 'Cloud Financial Management',
-            'serverless': 'Serverless', 'mobile': 'Mobile'
-        }
-        return mapping.get(slug.strip().lower()) if isinstance(slug, str) else None
+    for it in items:
+        title = (it.get('item', {}).get('additionalFields', {}).get('title') or '').strip()
+        m = re.match(r'(AWS|Amazon)\s', title)
+        if m:
+            # Also learn the abbreviation ("... (S3)" -> "S3") and the name without "Elemental"
+            abbrev = re.search(r'\(([^)]+)\)\s*$', title)
+            keys = [service_key(title), re.sub(r'^elemental ', '', service_key(title))]
+            for key in keys + ([abbrev.group(1).lower()] if abbrev else []):
+                _KNOWN_PREFIXES.setdefault(key, m.group(1))
 
+    # Group items into categories using aws-technology-categories (preferred),
+    # falling back to aws-tech-category / badge, else 'Other'. All map onto CANONICAL_CATEGORIES.
     def derive_category_name(item_obj):
         tags = item_obj.get('tags', [])
         # Prefer aws-technology-categories (proper cased names)
@@ -416,13 +521,12 @@ def get_data_from_directory():
             if tg.get('tagNamespaceId') == 'GLOBAL#aws-technology-categories':
                 nm = tg.get('name') or ''
                 if nm:
-                    return nm
+                    return canonical_category(nm)
         # Fallback: aws-tech-category slug → friendly
         for tg in tags:
             if tg.get('tagNamespaceId') == 'GLOBAL#aws-tech-category':
-                fr = friendly_from_slug(tg.get('name', ''))
-                if fr:
-                    return fr
+                if tg.get('name'):
+                    return canonical_category(tg['name'])
         # Secondary fallback: additionalFields.badge JSON containing category labels
         af = item_obj.get('item', {}).get('additionalFields', {})
         badge = af.get('badge')
@@ -431,14 +535,13 @@ def get_data_from_directory():
                 bj = json.loads(badge)
                 vals = bj.get('value') if isinstance(bj, dict) else None
                 if isinstance(vals, list) and vals:
-                    return vals[0]
+                    return canonical_category(vals[0])
             except Exception:
                 pass
         # Default
         return 'Other'
 
     categories_by_name = {}
-    color_index = 0
 
     for it in items:
         fields = it.get('item', {}).get('additionalFields', {})
@@ -460,9 +563,10 @@ def get_data_from_directory():
             # Still no usable name, skip this entry
             continue
 
-        if name in names:
+        name = name.strip()
+        if is_non_service(name) or service_key(name) in names:
             continue
-        names[name] = 1
+        names[service_key(name)] = 1
 
         # Description: prefer rich body text, strip HTML tags if present
         desc = fields.get('body') or fields.get('blurb') or fields.get('description') or ''
@@ -487,31 +591,14 @@ def get_data_from_directory():
                 link = lnk
 
         # Determine category
-        cname = derive_category_name(it)
-        cclass = re.sub(r"[&, ]",'',cname)
+        cname = PROGRAMS_CATEGORY if is_program(name) else derive_category_name(it)
         if cname not in categories_by_name:
-            categories_by_name[cname] = {"name": cname, "services": [], "color": colors[color_index % len(colors)], "class": cclass}
-            color_index += 1
+            categories_by_name[cname] = new_category(cname)
+        categories_by_name[cname]['services'].append(
+            make_service(name, desc, link, categories_by_name[cname]['class'], symbols))
 
-        prefix, clean_name = parse_name(name)
-        symbol = create_symbol(symbols, clean_name)
-        if clean_name in preferred_names:
-            clean_name = preferred_names[clean_name]
-
-        categories_by_name[cname]['services'].append({
-            'name': clean_name,
-            'full_name': name,  # Original full name for ESC filtering
-            'desc': desc,
-            'link': link or '',
-            'prefix': prefix,
-            'symbol': symbol,
-            'category': cclass,
-            'long': len(clean_name) > 11,
-            'reallong': len(clean_name) > 20
-        })
-
-    # Append categories in insertion order
-    for cat in categories_by_name.values():
+    # Append categories in insertion order, programs last
+    for cat in sorted(categories_by_name.values(), key=lambda c: c['name'] == PROGRAMS_CATEGORY):
         if cat['services']:
             periodic['categories'].append(cat)
             
@@ -558,7 +645,7 @@ def get_data_from_scrape():
             print("Could not find product data in page")
         else:
             # Parse the navigation data
-            ccount = 0
+            categories_by_name = {}
             products_menu = None
             for item in nav_data['items']:
                 if item['name'] == 'Products':
@@ -574,10 +661,8 @@ def get_data_from_scrape():
                 if cat_item['name'] == 'Featured Products' or 'columns' not in cat_item:
                     continue
 
-                cname = cat_item['name']
-                cclass = re.sub(r"[&, ]",'',cname)
-                category = {"name": cname, "services":[], "color": colors[ccount % len(colors)], "class":cclass}
-                ccount += 1
+                cname = canonical_category(cat_item['name'])
+                category = categories_by_name.setdefault(cname, new_category(cname))
 
                 # Process services in this category
                 for column in cat_item['columns']:
@@ -592,34 +677,18 @@ def get_data_from_scrape():
                                 items_to_process.extend(section['items'])
 
                     for item in items_to_process:
-                        name = item['title']
-                        if name in names:
+                        name = item['title'].strip()
+                        if is_non_service(name) or service_key(name) in names:
                             continue
-                        names[name] = 1
+                        names[service_key(name)] = 1
+                        link = urljoin('https://aws.amazon.com/', item.get('hyperLink', ''))  # nav links are relative
+                        target = (categories_by_name.setdefault(PROGRAMS_CATEGORY, new_category(PROGRAMS_CATEGORY))
+                                  if is_program(name) else category)
+                        target["services"].append(
+                            make_service(name, item.get('body', ''), link, target['class'], symbols))
 
-                        desc = item.get('body', '')
-                        link = item.get('hyperLink', '')
-
-                        prefix, clean_name = parse_name(name)
-                        symbol = create_symbol(symbols, clean_name)
-
-                        if clean_name in preferred_names:
-                            clean_name = preferred_names[clean_name]
-
-                        category["services"].append({
-                            "name": clean_name,
-                            "full_name": name,  # Original full name for ESC filtering
-                            "desc": desc,
-                            "link": link,
-                            "prefix": prefix,
-                            "symbol": symbol,
-                            "category": cclass,
-                            "long": len(clean_name) > 11,
-                            "reallong": len(clean_name) > 20
-                        })
-
-                if category["services"]:
-                    periodic['categories'].append(category)
+            periodic['categories'] = sorted((c for c in categories_by_name.values() if c['services']),
+                                            key=lambda c: c['name'] == PROGRAMS_CATEGORY)  # programs last
     
     except Exception as e:
         print(f"Error during scraping: {e}")
@@ -632,56 +701,44 @@ def get_data_from_scrape():
         )
     return periodic
 
+def add_programs(periodic, extra):
+    """Append the programs of another source to periodic's Programs category.
+    The Directory API lists almost no programs; the scraped navigation does."""
+    services = [s for c in periodic['categories'] for s in c['services']]
+    symbols = {s['symbol']: s['name'] for s in services}  # keep symbols unique within this tab
+    known = {service_key(s['full_name']) for s in services}
+    programs = [s for c in extra['categories'] for s in c['services']
+                if s.get('program') and service_key(s['full_name']) not in known]
+    if not programs:
+        return
+    category = next((c for c in periodic['categories'] if c['name'] == PROGRAMS_CATEGORY), None)
+    if category is None:
+        category = new_category(PROGRAMS_CATEGORY)
+        periodic['categories'].append(category)  # programs category is always last
+    for s in programs:
+        category['services'].append(make_service(s['full_name'], s['desc'], s['link'], category['class'], symbols))
+
+
 # Funktion zum Sammeln von ESC-Daten (filtert AWS Directory-Daten)
 def get_data_from_esc():
-    global ESC_SERVICES
-    
     periodic = {'categories': [], 'title': "Periodic Table of AWS European Sovereign Cloud",
               'description': "AWS Services available in the European Sovereign Cloud"}
-    
-    # Hole zuerst alle AWS-Daten aus der Directory API
-    aws_data = get_data_from_directory()
-    
-    # Lade ESC-Services dynamisch (nur einmal pro Lambda-Ausführung)
-    if ESC_SERVICES is None:
-        ESC_SERVICES = load_esc_services()
-    
-    esc_services = ESC_SERVICES
-    
-    if not esc_services:
+
+    # Tiles come straight from docs.aws.eu: many ESC services are missing from the Directory API
+    catalog = load_esc_catalog()
+    if not catalog:
         print("Warning: No ESC services loaded, returning empty periodic table")
         return periodic
-    
-    # Build normalized ESC set: strip prefix + trailing parenthetical abbreviation
-    normalized_esc = {_normalize_for_esc(s) for s in esc_services}
 
-    # Filtere die AWS-Daten basierend auf ESC-Verfügbarkeit
-    for category in aws_data.get('categories', []):
-        filtered_services = []
+    symbols, categories_by_name = {}, {}
+    for entry in catalog:
+        cname = (_ESC_CATEGORY_OVERRIDES.get(_normalize_for_esc(entry['name']))
+                 or canonical_category(entry['category']))
+        category = categories_by_name.setdefault(cname, new_category(cname))
+        category['services'].append(
+            make_service(entry['name'], entry['desc'], entry['link'], category['class'], symbols))
+    periodic['categories'] = list(categories_by_name.values())
 
-        for service in category.get('services', []):
-            svc_name = _normalize_for_esc(service['name'])
-            is_available = (
-                _normalize_for_esc(service.get('full_name', '')) in normalized_esc
-                or svc_name in normalized_esc
-                or _ESC_NAME_ALIASES.get(svc_name) in normalized_esc
-            )
-            
-            if is_available:
-                # Erstelle eine Kopie des Service-Objekts
-                esc_service = service.copy()
-                
-                # Alle ESC-Links führen zur ESC-Hauptseite
-                # ESC hat eine eigene Domain: https://www.aws.eu/
-                esc_service['link'] = 'https://www.aws.eu/'
-                
-                filtered_services.append(esc_service)
-        
-        # Nur Kategorien mit Services hinzufügen
-        if filtered_services:
-            category['services'] = filtered_services
-            periodic['categories'].append(category)
-    
     # Füge ESC-spezifische Metadaten hinzu
     periodic['esc_region'] = 'eusc-de-east-1 (Brandenburg, Germany)'
     periodic['esc_note'] = 'European Sovereign Cloud - Operated exclusively by EU residents in the EU'
@@ -810,6 +867,7 @@ def lambda_handler(event, context):
     # Daten aus Web Scraping holen
     scrape_data = get_data_from_scrape()
     data_by_source['scrape'] = scrape_data
+    add_programs(dir_data, scrape_data)  # also updates 'merged' (same object)
     
     # Daten aus ESC (filtert Directory-Daten)
     print("Generating ESC data...")
@@ -946,7 +1004,7 @@ def lambda_handler(event, context):
                 s3.put_object(
                     ContentType='text/html',
                     ContentEncoding='gzip',
-                    CacheControl='public, max-age=2592000',
+                    CacheControl='public, max-age=300, s-maxage=3600',  # short TTL: Lambda does not invalidate CloudFront
                     Body=compressed_html,
                     Bucket=bucket,
                     Key=filename)
@@ -982,7 +1040,7 @@ def lambda_handler(event, context):
                 s3.put_object(
                     ContentType='text/html',
                     ContentEncoding='gzip',
-                    CacheControl='public, max-age=2592000',
+                    CacheControl='public, max-age=300, s-maxage=3600',  # short TTL: Lambda does not invalidate CloudFront
                     Body=compressed_html,
                     Bucket=bucket,
                     Key=key)  # Standarddateiname (meistens index.html)

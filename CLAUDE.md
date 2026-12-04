@@ -98,13 +98,12 @@ Each source creates a tab in the UI allowing users to switch between views. The 
 - Legacy source, maintained for consistency
 - Parses JSON from globalNav script tag
 
-**ESC Filter** (`get_data_from_esc`):
+**ESC catalog** (`get_data_from_esc`):
 
-- Loads ESC service list dynamically from `https://docs.aws.eu/`
-- Falls back to `periodic/esc_services.json` if dynamic fetch fails
-- Filters AWS Directory data to show only ESC-available services
-- ESC links redirect to `https://www.aws.eu/`
-- ESC service list is cached in `ESC_SERVICES` global — loaded once per Lambda execution
+- Builds tiles directly from the "Product guides & references" section of `https://docs.aws.eu/` (`load_esc_catalog`): name, category, per-service docs link, description. Not filtered from the Directory API, because many ESC services are missing there
+- Falls back to `periodic/esc_services.json` (same entry format) if dynamic fetch fails
+- Catalog is cached in `_ESC_CATALOG` — loaded once per Lambda execution
+- `load_esc_services()` (names only) feeds the "Show ESC Only" filter on the global tabs; name mismatches go into `_ESC_NAME_ALIASES`
 
 ### Service Symbol Generation
 
@@ -114,7 +113,16 @@ The `create_symbol` function generates two-letter service symbols:
 2. Combines first letter of words for custom names (e.g., "Simple Storage Service" → "Ss")
 3. Falls back to single letters for short names, then synthetic pairs
 
-Reserved symbols are maintained in `lambda_handler.py` `reserved_symbols` dictionary.
+Reserved symbols are maintained in `lambda_handler.py` `reserved_symbols` dictionary. Symbols are unique per tab; generated symbols never take a reserved one.
+
+### Data Quality Rules
+
+- **Categories**: every source maps its category names, slugs and headings onto `CANONICAL_CATEGORIES` via `_CATEGORY_SYNONYMS`. Each canonical category has a fixed color, so it looks the same on every tab. An unknown category logs `WARNING: unknown category` — add it to `_CATEGORY_SYNONYMS`
+- **Programs & offerings** (MAP, EBA, Buy with AWS, ...): listed in `PROGRAMS`, shown in the gray `Programs & Offerings` category (always last) with dashed tiles (`.Service.Program`). The Directory tab also gets the scraped programs via `add_programs` (the API lists almost none); the ESC tab shows none, as docs.aws.eu lists none
+- **Non-services** (features, instance types, docs pages, umbrella duplicates): listed in `NON_SERVICES` and skipped in all sources
+- **Duplicates**: deduped per tab by `service_key` (no AWS/Amazon prefix, no trailing parenthetical)
+- **Prefixes**: scraped titles carry none; `_KNOWN_PREFIXES` is learned from Directory API titles (directory runs first in `lambda_handler`). Unknown prefix stays empty, never a guessed "AWS"
+- Tests: `python3 -m pytest tests`
 
 ### Periodic Table Grid Layout
 
@@ -178,7 +186,3 @@ The main template is `periodic/base_template.mustache`, which includes:
 - Lambda timeout is 60 seconds; complex scraping may need longer
 - S3 buckets require proper IAM policies for Lambda write access and CloudFront OAI read access
 - `output/` directory contains generated HTML files and is gitignored
-
-## Security
-
-Run `snyk_code_scan` on any new first-party code. If issues are found, fix them and rescan before considering the change complete.

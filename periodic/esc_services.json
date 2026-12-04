@@ -1,107 +1,625 @@
 {
-  "updated": "2026-06-26",
+  "updated": "2026-12-04",
   "metadata": {
-    "last_updated": "2026-02-06",
-    "source": "docs.aws.eu (dynamically fetched and filtered)",
+    "last_updated": "2026-12-04",
+    "source": "docs.aws.eu, section \"Product guides & references\"",
     "region": "eusc-de-east-1 (Brandenburg, Germany)",
-    "total_services": 101,
-    "description": "List of AWS services available in the European Sovereign Cloud (filtered to exclude categories and programming languages)"
+    "total_services": 102,
+    "description": "AWS services available in the European Sovereign Cloud with docs.aws.eu category and link (fallback if the live fetch fails)"
   },
   "services": [
-    "AWS Account Management",
-    "AWS AppConfig",
-    "AWS Artifact",
-    "AWS Backup",
-    "AWS Batch",
-    "AWS Billing and Cost Management",
-    "AWS Certificate Manager",
-    "AWS CLI",
-    "AWS Cloud Development Kit (AWS CDK)",
-    "AWS Cloud Map",
-    "AWS CloudFormation",
-    "AWS CloudTrail",
-    "AWS CodeDeploy",
-    "AWS Compute Optimizer",
-    "AWS Config",
-    "AWS Control Tower",
-    "AWS Database Migration Service",
-    "AWS DataSync",
-    "AWS Direct Connect",
-    "AWS Directory Service",
-    "AWS End User Messaging SMS",
-    "AWS Fargate",
-    "AWS Glue",
-    "AWS Health",
-    "AWS Identity and Access Management",
-    "AWS Key Management Service",
-    "AWS Lake Formation",
-    "AWS Lambda",
-    "AWS License Manager",
-    "AWS Management Console",
-    "AWS Marketplace",
-    "AWS Organizations",
-    "AWS Pricing Calculator",
-    "AWS Private Certificate Authority",
-    "AWS Resource Access Manager",
-    "AWS Resource Groups",
-    "AWS Secrets Manager",
-    "AWS Security Hub",
-    "AWS Shield",
-    "AWS Signer",
-    "AWS Step Functions",
-    "AWS Storage Gateway",
-    "AWS Support",
-    "AWS Systems Manager",
-    "AWS Transfer Family",
-    "AWS Trusted Advisor",
-    "AWS User Notifications",
-    "AWS Virtual Private Network",
-    "AWS WAF",
-    "AWS X-Ray",
-    "Amazon API Gateway",
-    "Amazon Application Recovery Controller (ARC)",
-    "Amazon Athena",
-    "Amazon Aurora",
-    "Amazon Bedrock",
-    "Amazon CloudWatch",
-    "Amazon Cognito",
-    "Amazon Data Firehose",
-    "Amazon DocumentDB (with MongoDB compatibility)",
-    "Amazon DynamoDB",
-    "Amazon EC2 Auto Scaling",
-    "Amazon EKS",
-    "Amazon ElastiCache",
-    "Amazon Elastic Block Store",
-    "Amazon Elastic Compute Cloud",
-    "Amazon Elastic Container Registry",
-    "Amazon Elastic Container Service",
-    "Amazon Elastic File System",
-    "Amazon Elastic Kubernetes Service",
-    "Amazon EMR",
-    "Amazon EventBridge",
-    "Amazon FSx",
-    "Amazon GuardDuty",
-    "Amazon Kinesis",
-    "Amazon Linux",
-    "Amazon Managed Service for Apache Flink",
-    "Amazon Managed Streaming for Apache Kafka",
-    "Amazon MQ",
-    "Amazon Neptune",
-    "Amazon OpenSearch Service",
-    "Amazon Q",
-    "Amazon Redshift",
-    "Amazon Relational Database Service",
-    "Amazon Route 53",
-    "Amazon SageMaker AI",
-    "Amazon Simple Email Service",
-    "Amazon Simple Notification Service",
-    "Amazon Simple Queue Service",
-    "Amazon Simple Storage Service",
-    "Amazon Simple Workflow Service",
-    "Amazon Virtual Private Cloud",
-    "EC2 Image Builder",
-    "Elastic Load Balancing",
-    "Service Quotas"
+    {
+      "name": "Amazon Athena",
+      "category": "Analytics",
+      "link": "https://docs.aws.eu/athena/?icmpid=docs_homepage_analytics",
+      "desc": "Query data in Amazon S3 using SQL"
+    },
+    {
+      "name": "Amazon Data Firehose",
+      "category": "Analytics",
+      "link": "https://docs.aws.eu/firehose/?icmpid=docs_homepage_analytics",
+      "desc": "Fully managed real-time streaming data delivery service"
+    },
+    {
+      "name": "Amazon EMR",
+      "category": "Analytics",
+      "link": "https://docs.aws.eu/emr/?icmpid=docs_homepage_analytics",
+      "desc": "Hosted Hadoop framework"
+    },
+    {
+      "name": "AWS Glue",
+      "category": "Analytics",
+      "link": "https://docs.aws.eu/glue/?icmpid=docs_homepage_analytics",
+      "desc": "Simple, scalable, and serverless data integration"
+    },
+    {
+      "name": "Amazon Kinesis",
+      "category": "Analytics",
+      "link": "https://docs.aws.eu/kinesis/?icmpid=docs_homepage_analytics",
+      "desc": "Analyze real-time video and data streams"
+    },
+    {
+      "name": "AWS Lake Formation",
+      "category": "Analytics",
+      "link": "https://docs.aws.eu/lake-formation/?icmpid=docs_homepage_analytics",
+      "desc": "Build a secure data lake in days"
+    },
+    {
+      "name": "Amazon Managed Service for Apache Flink",
+      "category": "Analytics",
+      "link": "https://docs.aws.eu/managed-flink/?icmpid=docs_homepage_analytics",
+      "desc": "Process and analyze streaming data using Apache Flink"
+    },
+    {
+      "name": "Amazon Managed Streaming for Apache Kafka",
+      "category": "Analytics",
+      "link": "https://docs.aws.eu/msk/?icmpid=docs_homepage_analytics",
+      "desc": "Fully managed Apache Kafka service"
+    },
+    {
+      "name": "Amazon OpenSearch Service",
+      "category": "Analytics",
+      "link": "https://docs.aws.eu/opensearch-service/?icmpid=docs_homepage_analytics",
+      "desc": "Deploy, operate, and scale OpenSearch clusters in the AWS Cloud"
+    },
+    {
+      "name": "Amazon Redshift",
+      "category": "Analytics",
+      "link": "https://docs.aws.eu/redshift/?icmpid=docs_homepage_analytics",
+      "desc": "Fast, simple, cost-effective data warehouse service"
+    },
+    {
+      "name": "Amazon EventBridge",
+      "category": "Application Integration",
+      "link": "https://docs.aws.eu/eventbridge/?icmpid=docs_homepage_appintegration",
+      "desc": "Serverless event bus for SaaS apps and AWS services"
+    },
+    {
+      "name": "Amazon MQ",
+      "category": "Application Integration",
+      "link": "https://docs.aws.eu/amazon-mq/?icmpid=docs_homepage_appintegration",
+      "desc": "Managed message broker service"
+    },
+    {
+      "name": "Amazon Simple Notification Service",
+      "category": "Application Integration",
+      "link": "https://docs.aws.eu/sns/?icmpid=docs_homepage_appintegration",
+      "desc": "Pub/sub, SMS, email, and mobile push notifications"
+    },
+    {
+      "name": "Amazon Simple Queue Service",
+      "category": "Application Integration",
+      "link": "https://docs.aws.eu/sqs/?icmpid=docs_homepage_appintegration",
+      "desc": "Managed message queues"
+    },
+    {
+      "name": "Amazon Simple Workflow Service",
+      "category": "Application Integration",
+      "link": "https://docs.aws.eu/swf/?icmpid=docs_homepage_appintegration",
+      "desc": "Build applications that coordinate work across distributed components"
+    },
+    {
+      "name": "AWS Step Functions",
+      "category": "Application Integration",
+      "link": "https://docs.aws.eu/step-functions/?icmpid=docs_homepage_appintegration",
+      "desc": "Coordination for distributed applications"
+    },
+    {
+      "name": "AWS Management Console",
+      "category": "AWS Management Console",
+      "link": "https://docs.aws.eu/awsconsolehelpdocs/latest/gsg/what-is.html?icmpid=docs_homepage_console",
+      "desc": "Web-based user interface comprising multiple AWS service consoles"
+    },
+    {
+      "name": "Amazon Q",
+      "category": "AWS Management Console",
+      "link": "https://docs.aws.eu/amazonq/?icmpid=docs_homepage_console",
+      "desc": "Generative AI-powered assistants"
+    },
+    {
+      "name": "AWS End User Messaging SMS",
+      "category": "Business Applications",
+      "link": "https://docs.aws.eu/sms-voice/?icmpid=docs_homepage_busapp",
+      "desc": "Application-to-person SMS messaging service"
+    },
+    {
+      "name": "Amazon Simple Email Service",
+      "category": "Business Applications",
+      "link": "https://docs.aws.eu/ses/?icmpid=docs_homepage_busapp",
+      "desc": "High-scale inbound and outbound email"
+    },
+    {
+      "name": "AWS Wickr",
+      "category": "Business Applications",
+      "link": "https://docs.aws.eu/wickr/?icmpid=docs_homepage_busapp",
+      "desc": "Protect enterprise communications with end-to-end encryption"
+    },
+    {
+      "name": "AWS Billing and Cost Management",
+      "category": "Cloud Financial Management",
+      "link": "https://docs.aws.eu/account-billing/?icmpid=docs_homepage_cloudfin",
+      "desc": "Find features that help you pay your bills and optimize your costs"
+    },
+    {
+      "name": "Amazon Linux",
+      "category": "Compute",
+      "link": "https://docs.aws.eu/linux/?icmpid=docs_homepage_compute",
+      "desc": "Portfolio of modern Linux-based high performance operating systems"
+    },
+    {
+      "name": "AWS Batch",
+      "category": "Compute",
+      "link": "https://docs.aws.eu/batch/?icmpid=docs_homepage_compute",
+      "desc": "Run batch jobs at any scale"
+    },
+    {
+      "name": "EC2 Image Builder",
+      "category": "Compute",
+      "link": "https://docs.aws.eu/imagebuilder/?icmpid=docs_homepage_compute",
+      "desc": "Automate lifecycle management of \"golden\" server images"
+    },
+    {
+      "name": "Amazon Elastic Compute Cloud",
+      "category": "Compute",
+      "link": "https://docs.aws.eu/ec2/?icmpid=docs_homepage_compute",
+      "desc": "Create and run virtual servers in the cloud with Amazon EC2"
+    },
+    {
+      "name": "AWS Lambda",
+      "category": "Compute",
+      "link": "https://docs.aws.eu/lambda/?icmpid=docs_homepage_compute",
+      "desc": "Run code without thinking about servers"
+    },
+    {
+      "name": "Amazon Elastic Container Registry",
+      "category": "Containers",
+      "link": "https://docs.aws.eu/ecr/?icmpid=docs_homepage_containers",
+      "desc": "Easily store, manage, and deploy container images"
+    },
+    {
+      "name": "Amazon Elastic Container Service",
+      "category": "Containers",
+      "link": "https://docs.aws.eu/ecs/?icmpid=docs_homepage_containers",
+      "desc": "Highly secure, reliable, and scalable way to run containers"
+    },
+    {
+      "name": "Amazon Elastic Kubernetes Service",
+      "category": "Containers",
+      "link": "https://docs.aws.eu/eks/?icmpid=docs_homepage_containers",
+      "desc": "Run Kubernetes on AWS without operating your own Kubernetes clusters"
+    },
+    {
+      "name": "AWS Certificate Manager",
+      "category": "Cryptography & PKI",
+      "link": "https://docs.aws.eu/acm/?icmpid=docs_homepage_crypto",
+      "desc": "Provision, manage, and deploy SSL/TLS certificates"
+    },
+    {
+      "name": "AWS Key Management Service",
+      "category": "Cryptography & PKI",
+      "link": "https://docs.aws.eu/kms/?icmpid=docs_homepage_crypto",
+      "desc": "Managed creation and control of encryption keys"
+    },
+    {
+      "name": "AWS Private Certificate Authority",
+      "category": "Cryptography & PKI",
+      "link": "https://docs.aws.eu/privateca/?icmpid=docs_homepage_crypto",
+      "desc": "Create private certificates to identify resources and protect data"
+    },
+    {
+      "name": "AWS Signer",
+      "category": "Cryptography & PKI",
+      "link": "https://docs.aws.eu/signer/?icmpid=docs_homepage_crypto",
+      "desc": "Validate AWS Lambda and IoT device code against a digital signature"
+    },
+    {
+      "name": "Amazon Aurora",
+      "category": "Database",
+      "link": "https://docs.aws.eu/rds/?icmpid=docs_homepage_databases",
+      "desc": "High performance managed relational database engine"
+    },
+    {
+      "name": "Amazon DocumentDB (with MongoDB compatibility)",
+      "category": "Database",
+      "link": "https://docs.aws.eu/documentdb/?icmpid=docs_homepage_databases",
+      "desc": "Fully managed document database"
+    },
+    {
+      "name": "Amazon DynamoDB",
+      "category": "Database",
+      "link": "https://docs.aws.eu/dynamodb/?icmpid=docs_homepage_databases",
+      "desc": "Managed NoSQL database"
+    },
+    {
+      "name": "Amazon ElastiCache",
+      "category": "Database",
+      "link": "https://docs.aws.eu/elasticache/?icmpid=docs_homepage_databases",
+      "desc": "In-memory caching service"
+    },
+    {
+      "name": "Amazon Neptune",
+      "category": "Database",
+      "link": "https://docs.aws.eu/neptune/?icmpid=docs_homepage_databases",
+      "desc": "Fully managed graph database service"
+    },
+    {
+      "name": "Amazon Relational Database Service",
+      "category": "Database",
+      "link": "https://docs.aws.eu/rds/?icmpid=docs_homepage_databases",
+      "desc": "Set up, operate, and scale a relational database in the cloud"
+    },
+    {
+      "name": "AWS CodeBuild",
+      "category": "Developer Tools",
+      "link": "https://docs.aws.eu/codebuild/?icmpid=docs_homepage_devtools",
+      "desc": "Build and test code"
+    },
+    {
+      "name": "AWS CodeDeploy",
+      "category": "Developer Tools",
+      "link": "https://docs.aws.eu/codedeploy/?icmpid=docs_homepage_devtools",
+      "desc": "Automate code deployments"
+    },
+    {
+      "name": "AWS CodePipeline",
+      "category": "Developer Tools",
+      "link": "https://docs.aws.eu/codepipeline/?icmpid=docs_homepage_devtools",
+      "desc": "Release software using continuous delivery"
+    },
+    {
+      "name": "AWS X-Ray",
+      "category": "Developer Tools",
+      "link": "https://docs.aws.eu/xray/?icmpid=docs_homepage_devtools",
+      "desc": "Analyze and debug your applications"
+    },
+    {
+      "name": "AWS Cloud Development Kit (AWS CDK)",
+      "category": "Developer Tools",
+      "link": "https://docs.aws.eu/cdk/?icmpid=docs_homepage_devtools",
+      "desc": "Define cloud infrastructure using familiar programming languages"
+    },
+    {
+      "name": "AWS Support",
+      "category": "General Reference",
+      "link": "https://docs.aws.eu/aws-support/?icmpid=docs_homepage_genref",
+      "desc": "Learn about the components and features that AWS Support provides"
+    },
+    {
+      "name": "Amazon Bedrock",
+      "category": "Machine Learning",
+      "link": "https://docs.aws.eu/bedrock/?icmpid=docs_homepage_ml",
+      "desc": "Access best-in-class foundation models to build generative AI applications"
+    },
+    {
+      "name": "Amazon Polly",
+      "category": "Machine Learning",
+      "link": "https://docs.aws.eu/polly/?icmpid=docs_homepage_ml",
+      "desc": "Turn text into life-like speech"
+    },
+    {
+      "name": "Amazon SageMaker AI",
+      "category": "Machine Learning",
+      "link": "https://docs.aws.eu/sagemaker/?icmpid=docs_homepage_ml",
+      "desc": "Build, train, and deploy machine learning models at scale"
+    },
+    {
+      "name": "Amazon Transcribe",
+      "category": "Machine Learning",
+      "link": "https://docs.aws.eu/transcribe/?icmpid=docs_homepage_ml",
+      "desc": "Automatic speech recognition"
+    },
+    {
+      "name": "AWS Account Management",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/organizations/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Manage your AWS accounts as a group"
+    },
+    {
+      "name": "AWS AppConfig",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/appconfig/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Quickly deploy application configurations to applications of any size"
+    },
+    {
+      "name": "AWS CloudFormation",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/cloudformation/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Create and manage resources with templates"
+    },
+    {
+      "name": "AWS CloudTrail",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/cloudtrail/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Track and monitor activities by users, roles, or AWS services"
+    },
+    {
+      "name": "Amazon CloudWatch",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/cloudwatch/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Monitor resources and applications"
+    },
+    {
+      "name": "Amazon EC2 Auto Scaling",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/autoscaling/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Scale multiple resources to meet demand"
+    },
+    {
+      "name": "AWS Compute Optimizer",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/compute-optimizer/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Identify optimal AWS compute resources"
+    },
+    {
+      "name": "AWS Config",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/config/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Track and evaluate configuration changes"
+    },
+    {
+      "name": "AWS Control Tower",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/controltower/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Set up and govern a secure, compliant multi-account environment"
+    },
+    {
+      "name": "AWS Health",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/health/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Find information about events that can affect your AWS resources"
+    },
+    {
+      "name": "AWS License Manager",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/license-manager/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Track and manage software licenses across multiple AWS Regions"
+    },
+    {
+      "name": "Amazon Managed Service for Prometheus",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/prometheus/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Highly available, secure, and managed monitoring for your containers"
+    },
+    {
+      "name": "AWS Organizations",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/organizations/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Central governance and management across AWS accounts"
+    },
+    {
+      "name": "AWS Resource Groups",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/ARG/?icmpid=docs_homepage_mgmtgov",
+      "desc": "See your resources across the AWS Regions in your AWS account"
+    },
+    {
+      "name": "Service Quotas",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/servicequotas/?icmpid=docs_homepage_mgmtgov",
+      "desc": "View and manage your AWS workload quotas easily and at scale"
+    },
+    {
+      "name": "AWS Sustainability",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/sustainability/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Provides a suite of features to help you understand your environmental impact from using AWS services"
+    },
+    {
+      "name": "AWS Systems Manager",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/systems-manager/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Gain operational insights and take action"
+    },
+    {
+      "name": "AWS Trusted Advisor",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/aws-support/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Optimize performance and security"
+    },
+    {
+      "name": "AWS User Notifications",
+      "category": "Management & Governance",
+      "link": "https://docs.aws.eu/notifications/?icmpid=docs_homepage_mgmtgov",
+      "desc": "Unifies the notification experience across AWS services"
+    },
+    {
+      "name": "AWS Marketplace",
+      "category": "Marketplace",
+      "link": "https://docs.aws.eu/marketplace/?icmpid=docs_homepage_addtlrcs",
+      "desc": "Buy or sell software that runs on AWS"
+    },
+    {
+      "name": "AWS Database Migration Service",
+      "category": "Migration & Transfer",
+      "link": "https://docs.aws.eu/dms/?icmpid=docs_homepage_migration",
+      "desc": "Migrate databases with minimal downtime"
+    },
+    {
+      "name": "AWS DataSync",
+      "category": "Migration & Transfer",
+      "link": "https://docs.aws.eu/datasync/?icmpid=docs_homepage_migration",
+      "desc": "Simple, fast, online data transfer"
+    },
+    {
+      "name": "AWS Transfer Family",
+      "category": "Migration & Transfer",
+      "link": "https://docs.aws.eu/transfer/?icmpid=docs_homepage_migration",
+      "desc": "Fully managed SFTP, FTPS, and FTP service"
+    },
+    {
+      "name": "Amazon API Gateway",
+      "category": "Networking & Content Delivery",
+      "link": "https://docs.aws.eu/apigateway/?icmpid=docs_homepage_networking",
+      "desc": "Build, deploy, and manage APIs"
+    },
+    {
+      "name": "AWS Cloud Map",
+      "category": "Networking & Content Delivery",
+      "link": "https://docs.aws.eu/cloud-map/?icmpid=docs_homepage_networking",
+      "desc": "Service discovery for cloud resources"
+    },
+    {
+      "name": "Amazon CloudFront",
+      "category": "Networking & Content Delivery",
+      "link": "https://docs.aws.eu/cloudfront/?icmpid=docs_homepage_networking",
+      "desc": "Global content delivery network"
+    },
+    {
+      "name": "AWS Direct Connect",
+      "category": "Networking & Content Delivery",
+      "link": "https://docs.aws.eu/directconnect/?icmpid=docs_homepage_networking",
+      "desc": "Dedicated network connection to AWS"
+    },
+    {
+      "name": "Elastic Load Balancing",
+      "category": "Networking & Content Delivery",
+      "link": "https://docs.aws.eu/elasticloadbalancing/?icmpid=docs_homepage_networking",
+      "desc": "Distribute incoming traffic across multiple targets"
+    },
+    {
+      "name": "Amazon Route 53",
+      "category": "Networking & Content Delivery",
+      "link": "https://docs.aws.eu/route53/?icmpid=docs_homepage_networking",
+      "desc": "Highly available and scalable Domain Name System (DNS) web service"
+    },
+    {
+      "name": "Amazon Application Recovery Controller (ARC)",
+      "category": "Networking & Content Delivery",
+      "link": "https://docs.aws.eu/amazonarc/?icmpid=docs_homepage_networking",
+      "desc": "Move traffic for application disaster recovery"
+    },
+    {
+      "name": "AWS Network Security Manager",
+      "category": "Networking & Content Delivery",
+      "link": "https://docs.aws.eu/network-security-manager/?icmpid=docs_homepage_networking",
+      "desc": "Define and deploy network security protections"
+    },
+    {
+      "name": "Amazon Virtual Private Cloud",
+      "category": "Networking & Content Delivery",
+      "link": "https://docs.aws.eu/vpc/?icmpid=docs_homepage_networking",
+      "desc": "Isolated cloud resources"
+    },
+    {
+      "name": "AWS Virtual Private Network",
+      "category": "Networking & Content Delivery",
+      "link": "https://docs.aws.eu/vpn/?icmpid=docs_homepage_networking",
+      "desc": "Securely access your network resources"
+    },
+    {
+      "name": "AWS Artifact",
+      "category": "Security, Identity, & Compliance",
+      "link": "https://docs.aws.eu/artifact/?icmpid=docs_homepage_security",
+      "desc": "On-demand access to AWS compliance reports"
+    },
+    {
+      "name": "Amazon Cognito",
+      "category": "Security, Identity, & Compliance",
+      "link": "https://docs.aws.eu/cognito/?icmpid=docs_homepage_security",
+      "desc": "Identity management for your apps"
+    },
+    {
+      "name": "AWS Directory Service",
+      "category": "Security, Identity, & Compliance",
+      "link": "https://docs.aws.eu/directory-service/?icmpid=docs_homepage_security",
+      "desc": "Set up and run Microsoft Active Directory with AWS services"
+    },
+    {
+      "name": "AWS Identity and Access Management",
+      "category": "Security, Identity, & Compliance",
+      "link": "https://docs.aws.eu/iam/?icmpid=docs_homepage_security",
+      "desc": "Securely manage access to services and resources with IAM"
+    },
+    {
+      "name": "Amazon GuardDuty",
+      "category": "Security, Identity, & Compliance",
+      "link": "https://docs.aws.eu/guardduty/?icmpid=docs_homepage_security",
+      "desc": "Managed threat detection service"
+    },
+    {
+      "name": "AWS IAM Identity Center",
+      "category": "Security, Identity, & Compliance",
+      "link": "https://docs.aws.eu/singlesignon/?icmpid=docs_homepage_security",
+      "desc": "Manage single sign-on access to AWS accounts and apps"
+    },
+    {
+      "name": "AWS Resource Access Manager",
+      "category": "Security, Identity, & Compliance",
+      "link": "https://docs.aws.eu/ARG/?icmpid=docs_homepage_security",
+      "desc": "Simple, secure service to share AWS resources"
+    },
+    {
+      "name": "AWS Secrets Manager",
+      "category": "Security, Identity, & Compliance",
+      "link": "https://docs.aws.eu/secretsmanager/?icmpid=docs_homepage_security",
+      "desc": "Rotate, manage, and retrieve secrets"
+    },
+    {
+      "name": "AWS Security Hub",
+      "category": "Security, Identity, & Compliance",
+      "link": "https://docs.aws.eu/securityhub/?icmpid=docs_homepage_security",
+      "desc": "Unified security and compliance center"
+    },
+    {
+      "name": "AWS Shield",
+      "category": "Security, Identity, & Compliance",
+      "link": "https://docs.aws.eu/shield/?icmpid=docs_homepage_security",
+      "desc": "DDoS protection"
+    },
+    {
+      "name": "AWS WAF",
+      "category": "Security, Identity, & Compliance",
+      "link": "https://docs.aws.eu/waf/?icmpid=docs_homepage_security",
+      "desc": "Filter malicious web traffic"
+    },
+    {
+      "name": "AWS Fargate",
+      "category": "Serverless",
+      "link": "https://docs.aws.eu/AmazonECS/latest/developerguide/AWS_Fargate.html?icmpid=docs_homepage_serverless",
+      "desc": "Serverless compute for containers"
+    },
+    {
+      "name": "Amazon Simple Storage Service",
+      "category": "Serverless",
+      "link": "https://docs.aws.eu/s3/?icmpid=docs_homepage_serverless",
+      "desc": "Object storage built to retrieve any amount of data from anywhere"
+    },
+    {
+      "name": "AWS Backup",
+      "category": "Storage",
+      "link": "https://docs.aws.eu/aws-backup/?icmpid=docs_homepage_storage",
+      "desc": "Centralized backup across AWS services"
+    },
+    {
+      "name": "Amazon Elastic Block Store",
+      "category": "Storage",
+      "link": "https://docs.aws.eu/ebs/?icmpid=docs_homepage_storage",
+      "desc": "Amazon EC2 block storage volumes"
+    },
+    {
+      "name": "AWS Elastic Disaster Recovery",
+      "category": "Storage",
+      "link": "https://docs.aws.eu/drs/?icmpid=docs_homepage_storage",
+      "desc": "Scalable, cost-effective application recovery to AWS"
+    },
+    {
+      "name": "Amazon Elastic File System",
+      "category": "Storage",
+      "link": "https://docs.aws.eu/efs/?icmpid=docs_homepage_storage",
+      "desc": "Fully managed file system for Amazon EC2"
+    },
+    {
+      "name": "Amazon FSx",
+      "category": "Storage",
+      "link": "https://docs.aws.eu/fsx/?icmpid=docs_homepage_storage",
+      "desc": "Launch, run, and scale feature-rich and high-performing file systems"
+    },
+    {
+      "name": "AWS Storage Gateway",
+      "category": "Storage",
+      "link": "https://docs.aws.eu/storagegateway/?icmpid=docs_homepage_storage",
+      "desc": "Hybrid storage integration"
+    }
   ],
   "planned_services": {
     "Q1_2026": [
