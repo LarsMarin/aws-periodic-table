@@ -118,3 +118,13 @@ def test_search_also_matches_tooltip_description(html):
     # "kafka" should also find services whose tooltip mentions it, not only the name
     js = html[html.index('function applyFilters'):html.index('function writeHash')]
     assert ".title" in js
+
+
+def test_tile_animations_respect_reduced_motion(html):
+    # Load-in wave, hover lift and filter fade; nothing moves for users who ask for reduced motion
+    motion = html[html.index('@media (prefers-reduced-motion: no-preference)'):]
+    motion = motion[:motion.index('/* end tile animations */')]
+    assert 'transition: opacity' in motion and 'animation: tile-in' in motion
+    assert '@media (hover: hover)' in motion and '.Service:hover' in motion
+    assert 'transition' not in html[html.index('.Service {'):html.index('.Service.Program')]  # only inside the media query
+    assert re.search(r'class="Service[^>]*style="[^"]*--col: 1;', html)  # wave delay per column
