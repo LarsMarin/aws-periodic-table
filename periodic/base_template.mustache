@@ -86,9 +86,8 @@
     .Header h1 { font-size: inherit; font-weight: inherit; margin: 0; }
 
     .Header img {
-        height: 8.5vw;
-        width: auto;
-        margin-top: -3.5vw;
+        width: 7.2vw;  /* cropped logo; same visible size as the old square image */
+        height: auto;
     }
     
     .Legend {
@@ -296,6 +295,19 @@
       gap: 12px;
     }
     
+    .service-search {
+      font: inherit;
+      font-size: 0.95rem;
+      padding: 6px 10px;
+      border: 1px solid #767676;
+      border-radius: 6px;
+      width: 180px;
+      color: #333;
+      background: #fff;
+    }
+    .service-search::placeholder { color: #666; }
+    .service-search:focus-visible { outline: 2px solid #c15300; outline-offset: 1px; }
+
     .esc-filter-label {
       font-size: 0.95rem;
       font-weight: bold;
@@ -612,7 +624,7 @@
       .ReallySmallName { font-size: 5px; }
       .Prefix { font-size: 5px; }
       .Header { flex-direction: column; align-items: center; gap: 8px; }
-      .Header img { height: 60px; margin-top: 0; }
+      .Header img { width: 140px; }
       .tabs { flex-wrap: wrap; gap: 8px; }
       .tab { font-size: 13px; padding: 8px 14px; }
       .esc-filter-container { margin-left: 0; }
@@ -626,7 +638,7 @@
     // ESC Services list for filtering
     const ESC_SERVICES = {{{esc_services_json}}};
     
-    // Filters: legend categories + ESC toggle, shareable via #cat=A,B&esc=1
+    // Filters: legend categories + ESC toggle + search, shareable via #cat=A,B&esc=1&q=text
     const selectedCats = new Set();
     let carriedEsc = false;  // esc=1 passed through tabs without the toggle (ESC tab)
     let carriedCats = [];    // categories this tab lacks (e.g. Programs on ESC), kept for the other tabs
@@ -648,11 +660,16 @@
     function applyFilters() {
       const toggle = document.getElementById('esc-filter-toggle');
       const escOnly = !!(toggle && toggle.checked);
+      const search = document.getElementById('service-search');
+      const query = search ? search.value.trim().toLowerCase() : '';
       document.querySelectorAll('.Service').forEach(service => {
         const name = service.getAttribute('data-service-name');
         const catOk = selectedCats.size === 0 || selectedCats.has(service.dataset.cat);
         const escOk = !escOnly || !name || isESCService(name);
-        const visible = catOk && escOk;
+        // Matches full name ("Amazon Managed Streaming for Apache Kafka"), short name and symbol
+        const text = ((name || '') + ' ' + service.textContent).toLowerCase();
+        const searchOk = !query || text.includes(query);
+        const visible = catOk && escOk && searchOk;
         service.style.opacity = visible ? '' : '0.15';
         service.style.pointerEvents = visible ? '' : 'none';
       });
@@ -664,14 +681,15 @@
       document.querySelectorAll('.legend-reset').forEach(b => { b.hidden = selectedCats.size === 0; });
       // Collapsed chip bar still shows that a filter is active
       document.querySelectorAll('.legend-count').forEach(el => { el.textContent = selectedCats.size ? ` (${selectedCats.size})` : ''; });
-      writeHash(toggle ? escOnly : carriedEsc);
+      writeHash(toggle ? escOnly : carriedEsc, query);
     }
 
-    function writeHash(escOnly) {
+    function writeHash(escOnly, query) {
       const parts = [];
       const cats = [...selectedCats, ...carriedCats];
       if (cats.length) parts.push('cat=' + cats.map(encodeURIComponent).join(','));
       if (escOnly) parts.push('esc=1');
+      if (query) parts.push('q=' + encodeURIComponent(query));
       const hash = parts.length ? '#' + parts.join('&') : '';
       if (hash !== location.hash) history.replaceState(null, '', location.pathname + location.search + hash);
       // Carry the selection to the other tabs
@@ -691,6 +709,8 @@
       carriedEsc = params.get('esc') === '1';
       const toggle = document.getElementById('esc-filter-toggle');
       if (toggle) toggle.checked = carriedEsc;
+      const search = document.getElementById('service-search');
+      if (search) search.value = (params.get('q') || '').slice(0, 60);  // only ever used as text
       applyFilters();
     }
 
@@ -735,7 +755,7 @@
       <!-- Header -->
       <div class="Header">
         <a href="https://www.tecracer.com/" target="_blank" rel="noopener noreferrer" style="align-self: flex-start;">
-          <img src="{{{logo_data_uri}}}" alt="TecRacer Logo" width="120" height="auto">
+          <img src="{{{logo_data_uri}}}" alt="tecRacer" width="600" height="136">
         </a>
         <div style="align-self: flex-start;">
           <h1 class="Title">{{title}}</h1>
@@ -760,6 +780,7 @@
           </label>
         </div>
       {{/show_esc_filter}}
+        <input type="search" id="service-search" class="service-search" placeholder="Search services" aria-label="Search services" maxlength="60" autocomplete="off" oninput="applyFilters()">
       </div>
       
       <!-- ESC Regions Display (only on ESC tab) -->
@@ -848,7 +869,7 @@
         {{#categories}}
         {{#services}}
         <div class="Service {{category}}{{#program}} Program{{/program}}" data-cat="{{category}}" style="grid-column: {{column}}; grid-row: {{row}};" data-service-name="{{full_name}}">
-          <a href="{{link}}" target="_blank" rel="noopener noreferrer">
+          <a href="{{link}}" target="_blank" rel="noopener noreferrer" title="{{full_name}}{{#desc}}: {{desc}}{{/desc}}">
             <div class="Prefix">{{prefix}}</div>
             <div class="Symbol {{category}}">{{symbol}}</div>
             <div class="Name {{#long}}SmallName{{/long}} {{#reallong}}ReallySmallName{{/reallong}}">{{name}}</div>

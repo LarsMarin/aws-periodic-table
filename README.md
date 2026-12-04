@@ -18,9 +18,11 @@ Generate an HTML "Periodic Table of Amazon Web Services" by scraping service inf
 
 ## Filtering & Sharing
 
+- **Search**: the search field dims every tile whose name, full name or symbol does not contain the text (e.g. `kafka` finds MSK). Works on all tabs and together with the other filters.
+- **Tooltips**: hovering a tile shows the full service name and its description.
 - **Category filter**: click a category in the legend to highlight it; click more to combine them. "Show all" resets. Tiles of other categories are dimmed, the grid never reflows.
 - **Show ESC Only** (Scrape and Directory tabs): highlights services available in the AWS European Sovereign Cloud. Works together with the category filter.
-- **Shareable links**: the current filter lives in the URL fragment, e.g. `https://awsperiodictable.com/index_directory.html#cat=Compute,Storage&esc=1`. Opening the link restores the view. The selection is kept when switching tabs; `esc=1` only applies on tabs that have the toggle.
+- **Shareable links**: the current filter lives in the URL fragment, e.g. `https://awsperiodictable.com/index_directory.html#cat=Compute,Storage&esc=1&q=db`. Opening the link restores the view. The selection is kept when switching tabs; `esc=1` only applies on tabs that have the toggle.
 - **Small screens** (< 1024 px): the legend moves into a collapsible "Filter by category" bar above the grid; its summary shows how many categories are selected.
 
 ## Project Structure
@@ -172,8 +174,8 @@ Configure these on the Lambda function:
 - `key`: Main output file name (default: `index.html`)
 - `cloudfront_id`: CloudFront distribution to invalidate after each run (set by the stack)
 - `PERIODIC_DATA_SOURCE`: Data source selection
-  - `scrape`: Web scraping (default)
-  - `directory`: AWS Directory API
+  - `scrape`: Web scraping
+  - `directory`: AWS Directory API (default; most complete global tab)
   - `esc`: AWS European Sovereign Cloud catalog (docs.aws.eu)
   - `merged`: currently identical to `directory`
 

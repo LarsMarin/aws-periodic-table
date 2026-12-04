@@ -283,7 +283,7 @@ def test_merged_default_source_maps_to_directory():
     from lambda_handler import default_source
     assert default_source('merged') == 'directory'
     assert default_source('esc') == 'esc'
-    assert default_source('bogus') == 'scrape'
+    assert default_source('bogus') == 'directory'  # most complete tab is the default
 
 
 def test_generic_page_pattern_spares_real_two_letter_pages():

@@ -11,9 +11,12 @@ from PIL import Image
 
 # ── Base64 encode logo, favicon and font ────────────────────────────────────
 
-# The logo is shown at most ~220 px high (8.5vw); 400 px covers 2x screens.
-# A 1024 px PNG made up three quarters of every page.
-logo = Image.open('img/tecracer_logo_rakete.png').convert('RGB').resize((400, 400), Image.LANCZOS)
+# Crop the square source to its visible strip (white margins pushed the tabs down) and size it
+# for 2x screens. A 1024 px PNG made up three quarters of every page.
+# The template's <img width="600" height="136"> must match LOGO_SIZE.
+LOGO_CROP = (80, 415, 940, 610)  # visible logo is (92, 427, 927, 598) plus a small margin
+LOGO_SIZE = (600, 136)
+logo = Image.open('img/tecracer_logo_rakete.png').convert('RGB').crop(LOGO_CROP).resize(LOGO_SIZE, Image.LANCZOS)
 buf = io.BytesIO()
 logo.save(buf, 'WEBP', quality=85, method=6)
 logo_data = buf.getvalue()

@@ -30,7 +30,8 @@ def html():
         'logo_data_uri': LOGO_DATA_URI, 'favicon_data_uri': FAVICON_DATA_URI, 'font_data_uri': FONT_DATA_URI,
         'show_esc_filter': True, 'esc_services_json': '[]',
         'categories': [{'name': 'Analytics', 'class': 'Analytics', 'color': L.colors[0],
-                        'services': [{'name': 'Athena', 'symbol': 'A', 'row': 1, 'column': 1,
+                        'services': [{'name': 'Athena', 'symbol': 'A', 'row': 1, 'column': 1, 'full_name': 'Amazon Athena',
+                                      'desc': 'Query data in S3 using SQL', 'prefix': 'Amazon',
                                       'link': 'https://aws.amazon.com/athena/', 'category': 'Analytics'}]}],
     }
     return pystache.Renderer(search_dirs=[PERIODIC]).render(template, data)
@@ -74,3 +75,31 @@ def test_orange_only_where_contrast_does_not_matter(html):
     assert contrast('#c15300', '#ffffff') >= 4.5
     css_and_markup = html.replace('<meta name="theme-color" content="#f86b00">', '')
     assert '#f86b00' not in css_and_markup.lower()
+
+
+def test_search_field_filters_tiles(html):
+    field = re.search(r'<input[^>]*id="service-search"[^>]*>', html).group(0)
+    assert 'type="search"' in field and 'aria-label="' in field
+    assert "params.get('q')" in html  # search term restored from the shareable #q= fragment
+
+
+def test_tile_shows_full_name_and_description_on_hover(html):
+    assert 'title="Amazon Athena: Query data in S3 using SQL"' in html
+
+
+def test_default_tab_is_directory():
+    import lambda_handler as L
+    assert L.default_source(os.environ.get('PERIODIC_DATA_SOURCE_UNSET_FOR_TEST', 'directory')) == 'directory'
+    import inspect
+    assert "os.environ.get('PERIODIC_DATA_SOURCE', 'directory')" in inspect.getsource(L)
+
+
+def test_logo_cropped_to_visible_area(html):
+    # A square logo with white margins pushed the tabs ~100 px down
+    import base64, io
+    from PIL import Image
+    from base64_images import LOGO_DATA_URI
+    w, h = Image.open(io.BytesIO(base64.b64decode(LOGO_DATA_URI.split(',', 1)[1]))).size
+    assert w > 3 * h
+    img = re.search(r'<img[^>]*alt="tecRacer"[^>]*>', html).group(0)
+    assert f'width="{w}"' in img and f'height="{h}"' in img  # reserves the space, no layout shift

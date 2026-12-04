@@ -56,7 +56,7 @@ Configure these on the Lambda function via AWS Console or CLI:
 
 - `bucket`: S3 bucket name for output (required)
 - `key`: Main output file name (default: `index.html`)
-- `PERIODIC_DATA_SOURCE`: Data source selection (`scrape` | `directory` | `esc` | `merged`)
+- `PERIODIC_DATA_SOURCE`: Data source selection (`scrape` | `directory` | `esc` | `merged`); default and fallback `directory`
 
 ### Infrastructure
 
@@ -79,7 +79,7 @@ The Lambda function generates four HTML files from different data sources:
 1. **`index_scrape.html`**: AWS Global services via web scraping from `aws.amazon.com/products/`
 2. **`index_directory.html`**: AWS Global services via AWS Directory API
 3. **`index_esc.html`**: AWS European Sovereign Cloud services (filtered from Directory API)
-4. **`index.html`**: Default source, determined by `PERIODIC_DATA_SOURCE` environment variable
+4. **`index.html`**: Default source, determined by `PERIODIC_DATA_SOURCE` environment variable (`directory` if unset)
 
 Each source creates a tab in the UI allowing users to switch between views. The `merged` source currently behaves identically to `directory`.
 
@@ -145,7 +145,7 @@ Services across all categories are assigned grid positions sequentially. If serv
 
 The mustache templates receive these key variables:
 
-- `categories[].services[]` — service objects with `name`, `symbol`, `row`, `column`, `color`, `link`, `long`, `reallong`
+- `categories[].services[]` — service objects with `name`, `full_name`, `desc` (tile tooltip), `symbol`, `row`, `column`, `color`, `link`, `long`, `reallong`
 - `grid_rows` — total row count for CSS grid
 - `data_sources[]` — tab metadata (filename, label, active flag)
 - `show_esc_filter` — true for scrape/directory tabs (enables JS ESC highlight toggle)

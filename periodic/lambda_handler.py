@@ -19,12 +19,13 @@ def default_source(value):
     """Source of index.html; 'merged' is an alias of 'directory'."""
     value = {'merged': 'directory'}.get(value, value)
     if value not in SUPPORTED_SOURCES:
-        print(f"WARNING: unknown PERIODIC_DATA_SOURCE {value!r} - using 'scrape'")
-        return 'scrape'
+        print(f"WARNING: unknown PERIODIC_DATA_SOURCE {value!r} - using 'directory'")
+        return 'directory'
     return value
 
 
-DEFAULT_SOURCE = default_source(os.environ.get('PERIODIC_DATA_SOURCE', 'scrape'))
+# Directory is the most complete global tab, so index.html shows it unless configured otherwise
+DEFAULT_SOURCE = default_source(os.environ.get('PERIODIC_DATA_SOURCE', 'directory'))
 
 # AWS Products Directory endpoint base (pagination handled by fetch_directory_items)
 AWS_PRODUCTS_API_BASE = (
