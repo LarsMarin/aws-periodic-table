@@ -6,14 +6,12 @@ from unittest.mock import MagicMock
 
 parser = argparse.ArgumentParser(description='Run periodic table generator locally and write output.html')
 parser.add_argument('--source', default=os.environ.get('PERIODIC_DATA_SOURCE', 'directory'), choices=['scrape','directory','merged','esc'], help='Data source to use (default: directory)')
-parser.add_argument('--size', type=int, default=int(os.environ.get('PERIODIC_PRODUCTS_SIZE', '300')), help='Directory API size (default: 300)')
 args = parser.parse_args()
 
 # Set env variables expected by periodic.py (must be set BEFORE loading it)
 os.environ.setdefault('bucket', 'test-bucket')
 os.environ.setdefault('key', 'test.html')
 os.environ['PERIODIC_DATA_SOURCE'] = args.source
-os.environ['PERIODIC_PRODUCTS_SIZE'] = str(args.size)
 
 # Work inside periodic directory so template path resolves
 periodic_dir = os.path.abspath('../periodic')
@@ -48,7 +46,7 @@ def save_html(**kwargs):
     else:
         out_path = '../output.html'
     
-    print(f"Saving HTML to {out_path} (source={args.source}, size={args.size}) ...")
+    print(f"Saving HTML to {out_path} (source={args.source}) ...")
     with open(out_path, 'w', encoding='utf-8') as f:
         f.write(body)
     print(f"Saved {len(body)} bytes")

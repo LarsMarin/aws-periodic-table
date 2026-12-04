@@ -151,16 +151,18 @@ Configure these environment variables on the Lambda function:
 |----------|-------------|---------|
 | `bucket` | S3 bucket for output | *Required* |
 | `key` | Main output filename | `index.html` |
-| `PERIODIC_DATA_SOURCE` | Data source: `scrape`, `directory`, or `merged` | `scrape` |
-| `PERIODIC_PRODUCTS_SIZE` | Max items from Directory API | `300` |
+| `cloudfront_id` | CloudFront distribution to invalidate after each run (stack parameter `CloudFrontId`) | empty = none |
+| `PERIODIC_DATA_SOURCE` | Data source for `index.html`: `scrape`, `directory`, `esc` or `merged` | `scrape` |
 
 ### Setting Environment Variables
 
-**Via AWS CLI:**
+`bucket`, `key` and `cloudfront_id` are set by the CloudFormation stack (`deploy.sh` with `deploy.config`). The next deploy overwrites manual changes.
+
+**Via AWS CLI** (`--environment` replaces *all* variables, so always pass the complete set):
 ```bash
 aws lambda update-function-configuration \
   --function-name <function-name> \
-  --environment "Variables={bucket=my-bucket,key=index.html,PERIODIC_DATA_SOURCE=directory,PERIODIC_PRODUCTS_SIZE=300}"
+  --environment "Variables={bucket=my-bucket,key=index.html,cloudfront_id=<distribution-id>,PERIODIC_DATA_SOURCE=directory}"
 ```
 
 **Via AWS Console:**
@@ -230,8 +232,7 @@ aws lambda get-function-configuration --function-name <function-name>
 ### Common Issues
 
 **Issue: Lambda timeout**
-- Increase timeout in `infrastructure/template.yaml` (default: 300 seconds)
-- Reduce `PERIODIC_PRODUCTS_SIZE` if using Directory API
+- Increase timeout in `infrastructure/template.yaml` (currently: 60 seconds)
 
 **Issue: Missing dependencies**
 - Ensure all dependencies are in `lib/` directory
