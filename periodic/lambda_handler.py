@@ -924,6 +924,12 @@ def prune_services(periodic, resolved):
     Unknown results (network errors, 403, 5xx) never remove anything."""
     services = [s for c in periodic['categories'] for s in c['services']]
     pages = {_page(s['link']) for s in services}
+    # Before the loop: it rewrites moved links to URLs that were never checked
+    unresolved = [s for s in services if s['link'] and resolved.get(s['link'], (None,))[0] is None]
+    if unresolved:
+        print(f"WARNING: link check could not resolve {len(unresolved)} of {len(services)} links")
+        for s in unresolved:
+            print(f"  unresolved {s.get('full_name') or s['name']} {s['link']}: {resolved.get(s['link'], (None, 'not checked'))[1]}")
     drop = {}
     for s in services:
         status, final = resolved.get(s['link'], (None, None))
@@ -938,11 +944,6 @@ def prune_services(periodic, resolved):
             elif target.netloc == urlparse(s['link']).netloc:  # never adopt a link to another site
                 s['link'] = final
                 pages.add(_page(final))  # a second tile moving to the same page is a duplicate
-    unresolved = [s for s in services if s['link'] and resolved.get(s['link'], (None,))[0] is None]
-    if unresolved:
-        print(f"WARNING: link check could not resolve {len(unresolved)} of {len(services)} links")
-        for s in unresolved:
-            print(f"  unresolved {s.get('full_name') or s['name']} {s['link']}: {resolved.get(s['link'], (None, 'not checked'))[1]}")
     if len(drop) > MAX_PRUNE_SHARE * len(services):
         print(f"WARNING: link check would remove {len(drop)} of {len(services)} services - skipped")
         return

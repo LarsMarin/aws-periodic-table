@@ -178,6 +178,14 @@ def test_resolve_links_reports_status_and_final_url_and_survives_errors():
         'https://a/': (200, 'https://a/x/'), 'https://bad/': (None, 'OSError: timeout')}
 
 
+def test_moved_link_is_not_reported_as_unresolved(capsys):
+    # The new link of a moved page was looked up after the rewrite and counted as unresolved
+    from lambda_handler import prune_services
+    tab = _tab(('Analytics', [('Amazon QuickSight', 'https://aws.amazon.com/quicksight/')]))
+    prune_services(tab, {'https://aws.amazon.com/quicksight/': (200, 'https://aws.amazon.com/quick/quicksight/')})
+    assert 'could not resolve' not in capsys.readouterr().out
+
+
 def test_unresolved_links_are_named_with_reason_in_the_log(capsys):
     # A bare count gave no way to tell which pages failed in Lambda, or why
     from lambda_handler import prune_services
