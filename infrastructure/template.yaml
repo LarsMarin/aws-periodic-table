@@ -58,6 +58,14 @@ Resources:
                   - !Sub 'arn:aws:s3:::${Bucket}/manifest.json'
                   - !Sub 'arn:aws:s3:::${Bucket}/sw.js'
                   - !Sub 'arn:aws:s3:::${Bucket}/icon-*.png'
+              -
+                Effect: Allow  # public AWS parameters: region codes and names for the region panel
+                Action:
+                  - ssm:GetParametersByPath
+                  - ssm:GetParameters
+                Resource:
+                  - !Sub 'arn:aws:ssm:${AWS::Region}::parameter/aws/service/global-infrastructure/regions'
+                  - !Sub 'arn:aws:ssm:${AWS::Region}::parameter/aws/service/global-infrastructure/regions/*'
               - !If
                 - HasCloudFront
                 - Effect: Allow

@@ -808,7 +808,7 @@
       {{#esc_regions}}
       <div class="esc-regions-container" id="esc-regions">
         <div class="regions-header" onclick="toggleRegions('esc-regions')">
-          <div class="esc-regions-title">AWS European Sovereign Cloud Regions</div>
+          <div class="esc-regions-title">AWS European Sovereign Cloud Region &amp; Local Zones</div>
           <div class="regions-toggle-icon">▼</div>
         </div>
         
@@ -829,12 +829,12 @@
           
           {{#planned}}
           <div class="esc-regions-section">
-            <div class="esc-regions-subtitle planned">Planned Regions</div>
+            <div class="esc-regions-subtitle planned">Announced Local Zones</div>
             <div class="esc-regions-list">
               {{#regions}}
               <div class="esc-region-badge planned">
                 <div class="region-name">{{name}}</div>
-                <div class="region-code">{{code}}</div>
+                {{#code}}<div class="region-code">{{code}}</div>{{/code}}
               </div>
               {{/regions}}
             </div>
@@ -854,7 +854,7 @@
         
         <div class="regions-content">
           <div class="esc-regions-section">
-            <div class="esc-regions-subtitle available">{{region_count}} Regions Worldwide</div>
+            <div class="esc-regions-subtitle available">{{region_count}} Regions worldwide, incl. AWS GovCloud (US) and China</div>
             <div class="esc-regions-list">
               {{#regions}}
               <div class="esc-region-badge available">

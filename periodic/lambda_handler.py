@@ -990,51 +990,92 @@ def get_data_from_esc():
     periodic['esc_region'] = 'eusc-de-east-1 (Brandenburg, Germany)'
     periodic['esc_note'] = 'European Sovereign Cloud - Operated exclusively by EU residents in the EU'
     
-    # Lade Regionen-Informationen aus esc_services.json
-    try:
-        esc_json_path = os.path.join(os.path.dirname(__file__), 'esc_services.json')
-        with open(esc_json_path, 'r', encoding='utf-8') as f:
-            esc_data = json.load(f)
-            regions_data = esc_data.get('regions', {})
-            
-            # Strukturiere die Regionen-Daten für das Template mit technischen Namen
-            available_regions = []
-            for region in regions_data.get('available', []):
-                available_regions.append({
-                    'name': 'Brandenburg, Germany',
-                    'code': region
-                })
-            
-            planned_regions = []
-            planned_mapping = {
-                'Belgium (Sovereign Local Zone)': 'eusc-be-*',
-                'Netherlands (Sovereign Local Zone)': 'eusc-nl-*',
-                'Portugal (Sovereign Local Zone)': 'eusc-pt-*'
-            }
-            for region in regions_data.get('planned', []):
-                code = planned_mapping.get(region, 'TBD')
-                planned_regions.append({
-                    'name': region.replace(' (Sovereign Local Zone)', ''),
-                    'code': code
-                })
-            
-            periodic['esc_regions'] = {
-                'available': {
-                    'regions': available_regions
-                },
-                'planned': {
-                    'regions': planned_regions
-                }
-            }
-    except Exception as e:
-        print(f"Failed to load regions from esc_services.json: {e}")
-        # Fallback zu leeren Listen
-        periodic['esc_regions'] = {
-            'available': {'regions': []},
-            'planned': {'regions': []}
-        }
-    
+    periodic['esc_regions'] = load_esc_regions()
+
     return periodic
+
+# ESC region names; the announced Local Zones have no codes yet, so none are shown
+_ESC_REGION_NAMES = {'eusc-de-east-1': 'Brandenburg, Germany'}
+
+
+def load_esc_regions():
+    """ESC region and announced Local Zones (aws.eu) from the regions block of esc_services.json."""
+    try:
+        with open(os.path.join(os.path.dirname(__file__), 'esc_services.json'), encoding='utf-8') as f:
+            regions = json.load(f).get('regions', {})
+    except (OSError, ValueError) as e:
+        print(f"WARNING: no ESC regions from esc_services.json: {e}")
+        regions = {}
+    return {
+        'available': {'regions': [{'name': _ESC_REGION_NAMES.get(c, c), 'code': c} for c in regions.get('available', [])]},
+        'planned': {'regions': [{'name': z.replace(' (Sovereign Local Zone)', ''), 'code': ''} for z in regions.get('planned', [])]},
+    }
+
+
+# Snapshot of SSM /aws/service/global-infrastructure/regions (2026-12-04), used when SSM fails
+GLOBAL_REGIONS_FALLBACK = [
+    {'name': 'US East (N. Virginia)', 'code': 'us-east-1'},
+    {'name': 'US East (Ohio)', 'code': 'us-east-2'},
+    {'name': 'US West (N. California)', 'code': 'us-west-1'},
+    {'name': 'US West (Oregon)', 'code': 'us-west-2'},
+    {'name': 'Africa (Cape Town)', 'code': 'af-south-1'},
+    {'name': 'Asia Pacific (Hong Kong)', 'code': 'ap-east-1'},
+    {'name': 'Asia Pacific (Hyderabad)', 'code': 'ap-south-2'},
+    {'name': 'Asia Pacific (Jakarta)', 'code': 'ap-southeast-3'},
+    {'name': 'Asia Pacific (Malaysia)', 'code': 'ap-southeast-5'},
+    {'name': 'Asia Pacific (Melbourne)', 'code': 'ap-southeast-4'},
+    {'name': 'Asia Pacific (Mumbai)', 'code': 'ap-south-1'},
+    {'name': 'Asia Pacific (New Zealand)', 'code': 'ap-southeast-6'},
+    {'name': 'Asia Pacific (Osaka)', 'code': 'ap-northeast-3'},
+    {'name': 'Asia Pacific (Seoul)', 'code': 'ap-northeast-2'},
+    {'name': 'Asia Pacific (Singapore)', 'code': 'ap-southeast-1'},
+    {'name': 'Asia Pacific (Sydney)', 'code': 'ap-southeast-2'},
+    {'name': 'Asia Pacific (Taipei)', 'code': 'ap-east-2'},
+    {'name': 'Asia Pacific (Thailand)', 'code': 'ap-southeast-7'},
+    {'name': 'Asia Pacific (Tokyo)', 'code': 'ap-northeast-1'},
+    {'name': 'Canada (Central)', 'code': 'ca-central-1'},
+    {'name': 'Canada West (Calgary)', 'code': 'ca-west-1'},
+    {'name': 'China (Beijing)', 'code': 'cn-north-1'},
+    {'name': 'China (Ningxia)', 'code': 'cn-northwest-1'},
+    {'name': 'Europe (Frankfurt)', 'code': 'eu-central-1'},
+    {'name': 'Europe (Ireland)', 'code': 'eu-west-1'},
+    {'name': 'Europe (London)', 'code': 'eu-west-2'},
+    {'name': 'Europe (Milan)', 'code': 'eu-south-1'},
+    {'name': 'Europe (Paris)', 'code': 'eu-west-3'},
+    {'name': 'Europe (Spain)', 'code': 'eu-south-2'},
+    {'name': 'Europe (Stockholm)', 'code': 'eu-north-1'},
+    {'name': 'Europe (Zurich)', 'code': 'eu-central-2'},
+    {'name': 'Israel (Tel Aviv)', 'code': 'il-central-1'},
+    {'name': 'Mexico (Central)', 'code': 'mx-central-1'},
+    {'name': 'Middle East (Bahrain)', 'code': 'me-south-1'},
+    {'name': 'Middle East (UAE)', 'code': 'me-central-1'},
+    {'name': 'South America (Sao Paulo)', 'code': 'sa-east-1'},
+    {'name': 'AWS GovCloud (US-East)', 'code': 'us-gov-east-1'},
+    {'name': 'AWS GovCloud (US-West)', 'code': 'us-gov-west-1'},
+]
+_REGIONS_PATH = '/aws/service/global-infrastructure/regions'
+
+
+def load_global_regions(client=None, min_regions=30):
+    """All AWS Regions (incl. GovCloud and China, without the ESC) from the public SSM parameters,
+    US first and GovCloud last; the snapshot if SSM fails or returns implausibly few."""
+    try:
+        ssm = client or boto3.client('ssm')
+        codes = [p['Value'] for page in ssm.get_paginator('get_parameters_by_path').paginate(Path=_REGIONS_PATH)
+                 for p in page['Parameters'] if not p['Value'].startswith('eusc-')]
+        names = {}
+        for i in range(0, len(codes), 10):  # get_parameters takes at most 10 names
+            for p in ssm.get_parameters(Names=[f'{_REGIONS_PATH}/{c}/longName' for c in codes[i:i + 10]])['Parameters']:
+                names[p['Name'].split('/')[-2]] = p['Value']
+        if len(codes) < min_regions:
+            raise ValueError(f"only {len(codes)} regions")
+        regions = [{'name': names.get(c, c), 'code': c} for c in codes]
+        return sorted(regions, key=lambda r: (0 if r['name'].startswith('US ') else 2 if 'GovCloud' in r['name'] else 1,
+                                              r['name']))
+    except Exception as e:
+        print(f"WARNING: region list from SSM failed ({e}), using the snapshot")
+        return GLOBAL_REGIONS_FALLBACK
+
 
 # Funktion zum Berechnen der Elementpositionen in der Tabelle
 def compute_positions(periodic):
@@ -1170,6 +1211,8 @@ def lambda_handler(event, context):
             'source': source  # Merke die Quelle für die active-Prüfung
         })
     
+    global_regions = load_global_regions()
+
     # Für jede Datenquelle eine HTML-Datei generieren
     for source in SUPPORTED_SOURCES:
         if source in data_by_source:
@@ -1209,42 +1252,8 @@ def lambda_handler(event, context):
                         norm_esc.add(alias_key)
                 periodic_data['esc_services_json'] = script_json(sorted(norm_esc))
                 
-                # Global Regions für Global-Tabs mit technischen Namen
-                global_regions = [
-                    {'name': 'US East (N. Virginia)', 'code': 'us-east-1'},
-                    {'name': 'US East (Ohio)', 'code': 'us-east-2'},
-                    {'name': 'US West (N. California)', 'code': 'us-west-1'},
-                    {'name': 'US West (Oregon)', 'code': 'us-west-2'},
-                    {'name': 'Africa (Cape Town)', 'code': 'af-south-1'},
-                    {'name': 'Asia Pacific (Hong Kong)', 'code': 'ap-east-1'},
-                    {'name': 'Asia Pacific (Hyderabad)', 'code': 'ap-south-2'},
-                    {'name': 'Asia Pacific (Jakarta)', 'code': 'ap-southeast-3'},
-                    {'name': 'Asia Pacific (Melbourne)', 'code': 'ap-southeast-4'},
-                    {'name': 'Asia Pacific (Mumbai)', 'code': 'ap-south-1'},
-                    {'name': 'Asia Pacific (Osaka)', 'code': 'ap-northeast-3'},
-                    {'name': 'Asia Pacific (Seoul)', 'code': 'ap-northeast-2'},
-                    {'name': 'Asia Pacific (Singapore)', 'code': 'ap-southeast-1'},
-                    {'name': 'Asia Pacific (Sydney)', 'code': 'ap-southeast-2'},
-                    {'name': 'Asia Pacific (Tokyo)', 'code': 'ap-northeast-1'},
-                    {'name': 'Canada (Central)', 'code': 'ca-central-1'},
-                    {'name': 'Canada West (Calgary)', 'code': 'ca-west-1'},
-                    {'name': 'Europe (Frankfurt)', 'code': 'eu-central-1'},
-                    {'name': 'Europe (Ireland)', 'code': 'eu-west-1'},
-                    {'name': 'Europe (London)', 'code': 'eu-west-2'},
-                    {'name': 'Europe (Milan)', 'code': 'eu-south-1'},
-                    {'name': 'Europe (Paris)', 'code': 'eu-west-3'},
-                    {'name': 'Europe (Spain)', 'code': 'eu-south-2'},
-                    {'name': 'Europe (Stockholm)', 'code': 'eu-north-1'},
-                    {'name': 'Europe (Zurich)', 'code': 'eu-central-2'},
-                    {'name': 'Israel (Tel Aviv)', 'code': 'il-central-1'},
-                    {'name': 'Middle East (Bahrain)', 'code': 'me-south-1'},
-                    {'name': 'Middle East (UAE)', 'code': 'me-central-1'},
-                    {'name': 'South America (São Paulo)', 'code': 'sa-east-1'},
-                    {'name': 'AWS GovCloud (US-East)', 'code': 'us-gov-east-1'},
-                    {'name': 'AWS GovCloud (US-West)', 'code': 'us-gov-west-1'}
-                ]
                 periodic_data['global_regions'] = {
-                    'region_count': len(global_regions),
+                    'region_count': len(global_regions),  # loaded once per run, before the loop
                     'regions': global_regions
                 }
             else:

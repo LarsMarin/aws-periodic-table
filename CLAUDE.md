@@ -150,7 +150,7 @@ The mustache templates receive these key variables:
 - `data_sources[]` — tab metadata (filename, label, active flag)
 - `show_esc_filter` — true for scrape/directory tabs (enables JS ESC highlight toggle)
 - `esc_services_json` — JSON array of ESC service names for client-side filtering
-- `global_regions` / `esc_regions` — region lists for the collapsible region panels
+- `global_regions` / `esc_regions` — region lists for the collapsible region panels. Global: `load_global_regions` reads the public SSM parameters `/aws/service/global-infrastructure/regions` (incl. GovCloud and China, without ESC; snapshot `GLOBAL_REGIONS_FALLBACK`). ESC: `load_esc_regions` from the `regions` block of `esc_services.json`; the announced Local Zones (Belgium, Netherlands, Portugal, per aws.eu) have no codes, never invent one
 - `logo_data_uri`, `favicon_data_uri`, `font_data_uri` — base64 embedded logo (400 px WebP), favicon and Yanone Kaffeesatz font (`periodic/fonts/`)
 
 ### Deployment Flow
@@ -164,7 +164,7 @@ The mustache templates receive these key variables:
 
 ### IAM Constraints
 
-The Lambda execution role (`infrastructure/template.yaml`) only grants S3 `PutObject` to the files below plus `manifest.json`, `sw.js`, `icon-*.png`, and `GetObject` on `${Bucket}/${Key}` (freshness check, only with `AlarmEmail`):
+The Lambda execution role (`infrastructure/template.yaml`) only grants S3 `PutObject` to the files below plus `manifest.json`, `sw.js`, `icon-*.png`, `GetObject` on `${Bucket}/${Key}` (freshness check, only with `AlarmEmail`), and `ssm:GetParametersByPath`/`GetParameters` on the public region parameters:
 
 - `${Bucket}/${Key}` (the main index.html)
 - `${Bucket}/index_*.html` (the per-source files)
