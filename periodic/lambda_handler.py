@@ -898,7 +898,7 @@ _GENERIC_PAGE = re.compile(r'^/?(?:(?:ar|cn|de|en|es|fr|id|it|ja|ko|pt|ru|th|tr|
 
 
 def resolve_links(urls, fetch=None):
-    """url -> (HTTP status, final url after redirects); (None, None) if the request failed."""
+    """url -> (HTTP status, final url after redirects); (None, error) if the request failed."""
     from concurrent.futures import ThreadPoolExecutor
     fetch = fetch or (lambda u: get(u, headers=HEADERS, timeout=10, stream=True))  # stream: skip bodies
 
@@ -907,8 +907,8 @@ def resolve_links(urls, fetch=None):
             resp = fetch(url)
             resp.close()
             return url, (resp.status_code, resp.url)
-        except Exception:
-            return url, (None, None)
+        except Exception as e:
+            return url, (None, f"{type(e).__name__}: {str(e)[:120]}")
     with ThreadPoolExecutor(max_workers=32) as pool:
         resolved = dict(pool.map(one, urls))
     failed = [u for u, (status, _) in resolved.items() if status is None]
@@ -938,9 +938,11 @@ def prune_services(periodic, resolved):
             elif target.netloc == urlparse(s['link']).netloc:  # never adopt a link to another site
                 s['link'] = final
                 pages.add(_page(final))  # a second tile moving to the same page is a duplicate
-    unresolved = sum(1 for s in services if s['link'] and resolved.get(s['link'], (None,))[0] is None)
+    unresolved = [s for s in services if s['link'] and resolved.get(s['link'], (None,))[0] is None]
     if unresolved:
-        print(f"WARNING: link check could not resolve {unresolved} of {len(services)} links")
+        print(f"WARNING: link check could not resolve {len(unresolved)} of {len(services)} links")
+        for s in unresolved:
+            print(f"  unresolved {s.get('full_name') or s['name']} {s['link']}: {resolved.get(s['link'], (None, 'not checked'))[1]}")
     if len(drop) > MAX_PRUNE_SHARE * len(services):
         print(f"WARNING: link check would remove {len(drop)} of {len(services)} services - skipped")
         return

@@ -175,7 +175,18 @@ def test_resolve_links_reports_status_and_final_url_and_survives_errors():
             raise OSError('timeout')
         return R(url)
     assert resolve_links(['https://a/', 'https://bad/'], fetch) == {
-        'https://a/': (200, 'https://a/x/'), 'https://bad/': (None, None)}
+        'https://a/': (200, 'https://a/x/'), 'https://bad/': (None, 'OSError: timeout')}
+
+
+def test_unresolved_links_are_named_with_reason_in_the_log(capsys):
+    # A bare count gave no way to tell which pages failed in Lambda, or why
+    from lambda_handler import prune_services
+    tab = _tab(('Compute', [('AWS Flaky', 'https://aws.amazon.com/flaky/'), ('AWS Fine', 'https://aws.amazon.com/fine/')]))
+    prune_services(tab, {'https://aws.amazon.com/flaky/': (None, 'ReadTimeout: read timed out'),
+                         'https://aws.amazon.com/fine/': (200, 'https://aws.amazon.com/fine/')})
+    out = capsys.readouterr().out
+    assert 'could not resolve 1 of 2 links' in out
+    assert 'AWS Flaky' in out and 'ReadTimeout' in out and 'AWS Fine' not in out
 
 
 # 12: wrong links on docs.aws.eu
