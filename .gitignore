@@ -59,6 +59,7 @@ deploy.config
 
 # Claude Code local config
 .mcp.json
+CLAUDE.local.md
 
 # Graphify - machine-specific and transient files
 graphify-out/cache/

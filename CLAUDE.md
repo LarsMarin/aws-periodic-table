@@ -123,7 +123,7 @@ Reserved symbols are maintained in `lambda_handler.py` `reserved_symbols` dictio
 - **Missing services**: the Directory tab also gets the programs and services that only the scraped nav or docs.aws.eu list (`add_missing_services`); docs.aws.eu links become docs.aws.amazon.com links
 - **Non-services** (features, instance types, docs pages, umbrella duplicates): listed in `NON_SERVICES` and skipped in all sources
 - **Discontinued services**: listed in `DISCONTINUED` (with evidence) and skipped in all sources
-- **Link check**: every run resolves all tile links (`resolve_links`) and `prune_services` removes tiles whose page is gone (404/410, redirect to the aws.amazon.com home page) or redirects to another tile's page (merged or renamed). Moved pages get their new link. Network errors, 403 and 5xx remove nothing; if more than `MAX_PRUNE_SHARE` (15%) of a tab would go, nothing is removed. Removals are logged as `Removed <name>: <reason>`
+- **Link check**: every run resolves all tile links (`resolve_links`) and `prune_services` removes tiles whose page is gone (404/410, redirect to the aws.amazon.com home page) or redirects to another tile's page (merged or renamed). Moved pages get their new link. Network errors, 403 and 5xx remove nothing; if more than `MAX_PRUNE_SHARE` (15%) of a tab would go, nothing is removed. Removals are logged as `Removed <name>: <reason>`; links that could not be resolved as `unresolved <name> <url>: <error>` (counted before moved links are rewritten, as the new URL was never checked)
 - **Renamed services**: `_RENAMED` maps the old name to the current one (DevOps Agent -> AWS Ops Agent)
 - **Duplicates**: deduped per tab by `service_key` (no AWS/Amazon prefix, no trailing parenthetical); `match_key` also bridges abbreviations (EC2 = Elastic Compute Cloud). Directory API featured cards (`hp=fa`) and untagged cards lose the dedupe (`order_directory_items`)
 - **Prefixes**: `_KNOWN_PREFIXES` is learned from Directory API titles (directory runs first in `lambda_handler`) and wins over the prefix in a scraped title (the nav says "AWS EMR"). Unknown prefix stays empty, never a guessed "AWS"
@@ -164,7 +164,7 @@ The mustache templates receive these key variables:
 
 ### IAM Constraints
 
-The Lambda execution role (`infrastructure/template.yaml`) only grants S3 `PutObject` to:
+The Lambda execution role (`infrastructure/template.yaml`) only grants S3 `PutObject` to the files below plus `manifest.json`, `sw.js`, `icon-*.png`, and `GetObject` on `${Bucket}/${Key}` (freshness check, only with `AlarmEmail`):
 
 - `${Bucket}/${Key}` (the main index.html)
 - `${Bucket}/index_*.html` (the per-source files)
@@ -191,6 +191,16 @@ The main template is `periodic/base_template.mustache`, which includes:
 - All images must be placed in `periodic/img/` and then encoded via `create_base64_images.py`
 - Template changes should be tested locally first using `test_local.py`
 - The ESC service list is automatically updated monthly by the Lambda function
-- Lambda timeout is 300 seconds and memory 256 MB; a run takes about 30 seconds, most of it the link check
+- Lambda timeout is 300 seconds and memory 256 MB; a run takes about 57 seconds and 151 MB, most of it the link check
 - S3 buckets require proper IAM policies for Lambda write access and CloudFront OAI read access
 - `output/` directory contains generated HTML files and is gitignored
+- Frontend rules (`tests/test_frontend.py`): category colors need 4.5:1 contrast on black tiles; `#f86b00` only in `theme-color` (text/backgrounds use `#c15300`); no external requests (font embedded, CSP `font-src data:`); `LOGO_SIZE` in `create_base64_images.py` must match the `<img width height>` in the template; the mobile tab bar is a fixed 2-column grid (flex-wrap caused layout shift while loading)
+
+## Verifying Changes
+
+- `curl -s --compressed '<url>'`: S3 serves gzip, so without `--compressed` a grep on the live page finds nothing. Quote URLs that contain `?` (zsh glob)
+- A service worker (`sw.js`) caches the live pages: test live with a new query string and a fresh browser context, otherwise the old version shows (CLS 0 from the cache)
+- Lighthouse flags contrast under `#q=...`: the dimmed non-matching tiles are intentional; audit without a hash
+- Local Lighthouse reports 404 for `sw.js` and `manifest.json` (not generated locally): ignore that Best Practices failure
+- Lambda log: `aws logs tail /aws/lambda/<stack-name> --since 10m --format short | grep -E 'WARNING|unresolved|Removed|Traceback|REPORT'`
+- Test the freshness check by hand: `aws lambda invoke --function-name <fn> --cli-binary-format raw-in-base64-out --payload '{"check": "freshness"}' out.json`
