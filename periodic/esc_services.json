@@ -106,7 +106,7 @@
     },
     {
       "name": "AWS Management Console",
-      "category": "AWS Management Console",
+      "category": "Management & Governance",
       "link": "https://docs.aws.eu/awsconsolehelpdocs/latest/gsg/what-is.html?icmpid=docs_homepage_console",
       "desc": "Web-based user interface comprising multiple AWS service consoles"
     },
@@ -580,7 +580,7 @@
     },
     {
       "name": "Amazon Simple Storage Service",
-      "category": "Serverless",
+      "category": "Storage",
       "link": "https://docs.aws.eu/s3/?icmpid=docs_homepage_serverless",
       "desc": "Object storage built to retrieve any amount of data from anywhere"
     },
@@ -621,14 +621,6 @@
       "desc": "Hybrid storage integration"
     }
   ],
-  "planned_services": {
-    "Q1_2026": [
-      "AWS IAM Identity Center (AWS SSO)"
-    ],
-    "future": [
-      "Additional services to be announced"
-    ]
-  },
   "regions": {
     "available": [
       "eusc-de-east-1"

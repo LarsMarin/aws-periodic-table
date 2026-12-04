@@ -31,6 +31,7 @@ aws-periodic-table/
 │   ├── lambda_handler.py         # Main Lambda handler
 │   ├── base_template.mustache    # HTML template (structure, styling, filter JS)
 │   ├── esc_services.json         # ESC catalog fallback
+│   ├── docs_categories.json      # Category per service from the AWS docs (fallback)
 │   ├── opengraph.mustache        # OpenGraph meta tags
 │   ├── google.mustache           # Google-specific meta tags
 │   ├── twitter.mustache          # Twitter card meta tags
@@ -49,6 +50,7 @@ aws-periodic-table/
 │   └── configure-s3-website.sh  # S3 website configuration
 ├── debug/                        # Development and testing utilities
 │   ├── test_local.py            # Local testing script
+│   ├── update_fallbacks.py      # Refresh esc_services.json and docs_categories.json
 │   ├── fetch_all_services.py    # Fetch from Price List API
 │   ├── fetch_products_directory.py  # Fetch from Directory API
 │   ├── check_all_services.py    # Service validation
@@ -168,6 +170,7 @@ Configure these on the Lambda function:
 
 - `bucket`: S3 bucket name for output (required)
 - `key`: Main output file name (default: `index.html`)
+- `cloudfront_id`: CloudFront distribution to invalidate after each run (set by the stack)
 - `PERIODIC_DATA_SOURCE`: Data source selection
   - `scrape`: Web scraping (default)
   - `directory`: AWS Directory API
@@ -186,7 +189,7 @@ python3 test_local.py --source scrape
 ```
 
 ### 2. Directory API
-Uses the public AWS products directory endpoint (one request, `size=500`). Categories come from the item tags. Features, docs pages and duplicates are skipped. Programs are added from the scrape source, because the API lists almost none.
+Uses the public AWS products directory endpoint (one request, `size=500`). Features, docs pages, duplicates and discontinued services are skipped. Programs and services that only the scraped navigation or docs.aws.eu list (e.g. FSx for NetApp ONTAP, AWS Signer, AWS AppConfig) are added, because the API misses them; docs.aws.eu entries get their docs.aws.amazon.com link.
 
 ```bash
 # Test locally with Directory API
@@ -285,15 +288,19 @@ All versions include tab navigation to switch between different data sources.
 
 ## Service Categorization
 
-Every source maps its category names onto a fixed list of canonical categories (`CANONICAL_CATEGORIES` in `periodic/lambda_handler.py`), e.g. Compute, Storage, Databases, Analytics, Artificial Intelligence, Security, Identity & Compliance. Each category has a fixed color, so it looks the same on every tab. Unknown names log `WARNING: unknown category` and need an entry in `_CATEGORY_SYNONYMS`.
+A service has the same category on every tab: the category the global AWS documentation ([docs.aws.amazon.com](https://docs.aws.amazon.com/)) files it under. A service listed in several docs categories gets the specific one, not a cross-cutting one such as "Serverless". The categories are fetched on every run; `periodic/docs_categories.json` is the fallback.
+
+Services the docs do not list keep the category of their source (for the Directory API: the card badge, then the tags). `_CATEGORY_OVERRIDES` fixes the few that are wrong there, e.g. Graviton (a processor family) under Compute.
+
+All names map onto a fixed list of canonical categories (`CANONICAL_CATEGORIES` in `periodic/lambda_handler.py`). Each category has a fixed color, so it looks the same on every tab. Unknown names log `WARNING: unknown category` and need an entry in `_CATEGORY_SYNONYMS`.
 
 Programs and offerings (MAP, EBA, Buy with AWS, ...) are not services. They are listed in `PROGRAMS` and shown last, in the gray "Programs & Offerings" category with dashed tiles. The ESC tab shows none, as docs.aws.eu lists none.
 
-For the Directory API, the category comes from:
-1. `aws-technology-categories` tag (preferred)
-2. `aws-tech-category` tag (fallback)
-3. `badge` field (fallback)
-4. "Other" (if no category found)
+## Data Quality Checks on Every Run
+
+- **Link check**: every tile link is requested. A tile is removed if its page is gone (404/410, or a redirect to the aws.amazon.com home page) or redirects to another tile's page (service merged or renamed, e.g. AWS Security Agent into AWS Continuum). Moved pages get their new link. Network errors, 403 and 5xx remove nothing, and if more than 15% of a tab would go, nothing is removed. The log lists every removal as `Removed <name>: <reason>`.
+- **Discontinued services** are listed in `DISCONTINUED`, with the evidence (end-of-support notice or removed product page).
+- **Failed runs**: if an S3 upload fails, the run fails after the other files are uploaded and invalidated. Set `ALARM_EMAIL` in `deploy.config` to get an e-mail when a run fails (confirm the subscription mail from AWS after the deploy).
 
 ## Development
 

@@ -118,10 +118,18 @@ Reserved symbols are maintained in `lambda_handler.py` `reserved_symbols` dictio
 ### Data Quality Rules
 
 - **Categories**: every source maps its category names, slugs and headings onto `CANONICAL_CATEGORIES` via `_CATEGORY_SYNONYMS`. Each canonical category has a fixed color, so it looks the same on every tab. An unknown category logs `WARNING: unknown category` — add it to `_CATEGORY_SYNONYMS`
-- **Programs & offerings** (MAP, EBA, Buy with AWS, ...): listed in `PROGRAMS`, shown in the gray `Programs & Offerings` category (always last) with dashed tiles (`.Service.Program`). The Directory tab also gets the scraped programs via `add_programs` (the API lists almost none); the ESC tab shows none, as docs.aws.eu lists none
+- **One category per service on every tab**: `apply_categories` takes the category from the global AWS docs landing page (`load_docs_categories`, docs.aws.amazon.com; snapshot `periodic/docs_categories.json` as fallback). Services the docs do not list keep their source category; `_CATEGORY_OVERRIDES` fixes those that are wrong there (Graviton). On the docs pages a specific card wins over cross-cutting ones (`_WEAK_DOC_CARDS`, e.g. "Serverless"). Directory API items without a docs entry use their badge first (`directory_category`)
+- **Programs & offerings** (MAP, EBA, Buy with AWS, ...): listed in `PROGRAMS`, shown in the gray `Programs & Offerings` category (always last) with dashed tiles (`.Service.Program`). The ESC tab shows none, as docs.aws.eu lists none
+- **Missing services**: the Directory tab also gets the programs and services that only the scraped nav or docs.aws.eu list (`add_missing_services`); docs.aws.eu links become docs.aws.amazon.com links
 - **Non-services** (features, instance types, docs pages, umbrella duplicates): listed in `NON_SERVICES` and skipped in all sources
-- **Duplicates**: deduped per tab by `service_key` (no AWS/Amazon prefix, no trailing parenthetical)
-- **Prefixes**: scraped titles carry none; `_KNOWN_PREFIXES` is learned from Directory API titles (directory runs first in `lambda_handler`). Unknown prefix stays empty, never a guessed "AWS"
+- **Discontinued services**: listed in `DISCONTINUED` (with evidence) and skipped in all sources
+- **Link check**: every run resolves all tile links (`resolve_links`) and `prune_services` removes tiles whose page is gone (404/410, redirect to the aws.amazon.com home page) or redirects to another tile's page (merged or renamed). Moved pages get their new link. Network errors, 403 and 5xx remove nothing; if more than `MAX_PRUNE_SHARE` (15%) of a tab would go, nothing is removed. Removals are logged as `Removed <name>: <reason>`
+- **Renamed services**: `_RENAMED` maps the old name to the current one (DevOps Agent -> AWS Ops Agent)
+- **Duplicates**: deduped per tab by `service_key` (no AWS/Amazon prefix, no trailing parenthetical); `match_key` also bridges abbreviations (EC2 = Elastic Compute Cloud). Directory API featured cards (`hp=fa`) and untagged cards lose the dedupe (`order_directory_items`)
+- **Prefixes**: `_KNOWN_PREFIXES` is learned from Directory API titles (directory runs first in `lambda_handler`) and wins over the prefix in a scraped title (the nav says "AWS EMR"). Unknown prefix stays empty, never a guessed "AWS"
+- **ESC links**: wrong links on docs.aws.eu are fixed in `_ESC_LINK_OVERRIDES`
+- **Failed runs**: a failed S3 upload fails the run after the rest is uploaded and invalidated (`publish_html`); the CloudWatch alarm (stack parameter `AlarmEmail`, `ALARM_EMAIL` in `deploy.config`) mails on Lambda errors
+- **Offline fallbacks**: refresh `periodic/esc_services.json` and `periodic/docs_categories.json` with `python3 debug/update_fallbacks.py`
 - Tests: `python3 -m pytest tests`
 
 ### Periodic Table Grid Layout
@@ -183,6 +191,6 @@ The main template is `periodic/base_template.mustache`, which includes:
 - All images must be placed in `periodic/img/` and then encoded via `create_base64_images.py`
 - Template changes should be tested locally first using `test_local.py`
 - The ESC service list is automatically updated monthly by the Lambda function
-- Lambda timeout is 60 seconds; complex scraping may need longer
+- Lambda timeout is 300 seconds and memory 256 MB; a run takes about 30 seconds, most of it the link check
 - S3 buckets require proper IAM policies for Lambda write access and CloudFront OAI read access
 - `output/` directory contains generated HTML files and is gitignored

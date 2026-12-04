@@ -10,9 +10,14 @@ Parameters:
     Type: String
     Default: ''
     Description: CloudFront distribution to invalidate after each run (empty = none)
+  AlarmEmail:
+    Type: String
+    Default: ''
+    Description: E-mail notified when a run fails (empty = no alarm)
 
 Conditions:
   HasCloudFront: !Not [!Equals [!Ref CloudFrontId, '']]
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, '']]
 
 Resources:
 
@@ -47,7 +52,6 @@ Resources:
                 Effect: Allow
                 Action:
                    - s3:PutObject
-                   - s3:PutObjectAcl
                 Resource:
                   - !Sub 'arn:aws:s3:::${Bucket}/${Key}'
                   - !Sub 'arn:aws:s3:::${Bucket}/index_*.html'
@@ -67,7 +71,8 @@ Resources:
       Handler: lambda_handler.lambda_handler
       Runtime: python3.12
       CodeUri: ../periodic
-      Timeout: 60
+      Timeout: 300  # link check of ~500 service pages
+      MemorySize: 256  # peak was 114 of 128 MB
       Role: !GetAtt [ProductScraperRole, Arn]
       Environment:
         Variables:
@@ -85,6 +90,34 @@ Resources:
         -
           Arn: !GetAtt [ProductScraper, Arn]
           Id: TargetFunctionV1
+
+  ProductScraperAlarmTopic:
+    Type: AWS::SNS::Topic
+    Condition: HasAlarmEmail
+    Properties:
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlarmEmail
+
+  # A failed monthly run otherwise goes unnoticed and leaves the tables stale
+  ProductScraperErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasAlarmEmail
+    Properties:
+      AlarmDescription: AWS Periodic Table generator run failed - see the Lambda logs
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ProductScraper
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref ProductScraperAlarmTopic
 
   ProductScraperInvokePermissions:
     Type: AWS::Lambda::Permission

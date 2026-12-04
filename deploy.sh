@@ -67,6 +67,7 @@ CONFIGURATION:
     - STACK_NAME
     - OUTPUT_KEY
     - CLOUDFRONT_ID
+    - ALARM_EMAIL (optional, e-mail alarm when a run fails)
 
 SICHERHEIT:
     LAMBDA_BUCKET: PRIVAT (Lambda ZIP-Dateien)
@@ -94,6 +95,7 @@ OUTPUT_KEY="${OUTPUT_KEY:-index.html}"
 LAMBDA_BUCKET="${LAMBDA_BUCKET:-}"
 OUTPUT_BUCKET="${OUTPUT_BUCKET:-}"
 CLOUDFRONT_ID="${CLOUDFRONT_ID:-}"
+ALARM_EMAIL="${ALARM_EMAIL:-}"
 FORCE=false
 INVOKE_LAMBDA=true
 
@@ -222,6 +224,11 @@ DEPLOY_CMD="aws --region $REGION cloudformation deploy \
 # Lambda invalidates CloudFront itself after each (also the monthly) run
 if [ -n "$CLOUDFRONT_ID" ]; then
     DEPLOY_CMD="$DEPLOY_CMD CloudFrontId=$CLOUDFRONT_ID"
+fi
+
+# E-mail alarm when a run fails
+if [ -n "$ALARM_EMAIL" ]; then
+    DEPLOY_CMD="$DEPLOY_CMD AlarmEmail=$ALARM_EMAIL"
 fi
 
 if [ "$FORCE" = true ]; then

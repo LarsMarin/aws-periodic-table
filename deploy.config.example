@@ -21,3 +21,7 @@ OUTPUT_KEY="index.html"
 
 # CloudFront Distribution ID (für Cache-Invalidierung)
 CLOUDFRONT_ID="YOUR_DISTRIBUTION_ID"
+
+# E-mail für den Alarm bei fehlgeschlagenem Lauf (leer = kein Alarm).
+# AWS schickt nach dem Deploy eine Bestätigungsmail an diese Adresse.
+ALARM_EMAIL=""

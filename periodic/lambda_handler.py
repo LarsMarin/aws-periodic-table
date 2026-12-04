@@ -110,18 +110,25 @@ preferred_names = {
 }
 
 ESC_DOCS_BASE = 'https://docs.aws.eu'
+DOCS_GLOBAL_BASE = 'https://docs.aws.amazon.com'
+
+# Cross-cutting cards on the docs landing pages: a service listed there and in a specific card
+# (S3 under "Serverless" and "Storage") belongs to the specific one.
+_WEAK_DOC_CARDS = {'serverless', 'general reference', 'decision guides', 'partner central',
+                   'customer enablement services', 'aws management console'}
 
 # ESC catalog cache: loaded once per Lambda execution
 _ESC_CATALOG = None
 
 
-def _parse_esc_catalog(xml_data):
-    """Services from the 'Product guides & references' section of docs.aws.eu.
-    Returns [{name, category, link, desc}], first occurrence wins (services are cross-listed)."""
+def _parse_esc_catalog(xml_data, base=ESC_DOCS_BASE):
+    """Services from the 'Product guides & references' section of a docs landing page
+    (docs.aws.eu or docs.aws.amazon.com). Returns [{name, category, link, desc}].
+    Services are cross-listed: the first specific card wins over cross-cutting ones (_WEAK_DOC_CARDS)."""
     if '<!DOCTYPE' in xml_data or '<!ENTITY' in xml_data:
         raise ValueError('ESC catalog XML contains a DTD - refusing to parse (entity expansion)')
     root = ET.fromstring(xml_data)
-    catalog, seen = [], set()
+    catalog, by_key = [], {}
     for section in root.iter('section'):
         if section.get('id') != 'products':
             continue
@@ -130,16 +137,33 @@ def _parse_esc_catalog(xml_data):
             for item in card.iter('list-card-item'):
                 name = ' '.join((item.findtext('title') or '').split())
                 key = service_key(name)
-                if not name or key in seen or is_non_service(name):
+                if not name or is_non_service(name):
                     continue
-                seen.add(key)
-                catalog.append({
+                if key in by_key:
+                    first = by_key[key]
+                    if (_category_key(first['category']) in _WEAK_DOC_CARDS
+                            and _category_key(category) not in _WEAK_DOC_CARDS):
+                        first['category'] = category
+                    continue
+                by_key[key] = {
                     'name': name,
                     'category': category,
-                    'link': urljoin(ESC_DOCS_BASE + '/', item.get('href', '')),
+                    'link': urljoin(base + '/', item.get('href', '')),
                     'desc': ' '.join((item.findtext('abstract') or '').split()),
-                })
+                }
+                catalog.append(by_key[key])
     return catalog
+
+
+def fetch_docs_catalog(base):
+    """Catalog of a docs landing page; the page embeds its content as URL-encoded XML."""
+    import urllib.parse
+    response = get(base + '/', headers=HEADERS, timeout=20)
+    response.raise_for_status()
+    xml_input = BeautifulSoup(response.content, 'html.parser').find('input', {'id': 'landing-page-xml'})
+    if not xml_input or not xml_input.get('value'):
+        return []
+    return _parse_esc_catalog(urllib.parse.unquote(xml_input['value']), base)
 
 
 def load_esc_catalog():
@@ -152,17 +176,11 @@ def load_esc_catalog():
         return _ESC_CATALOG
     try:
         print("Fetching ESC services from docs.aws.eu...")
-        import urllib.parse
-        response = get(ESC_DOCS_BASE + '/', headers=HEADERS, timeout=20)
-        response.raise_for_status()
-        soup = BeautifulSoup(response.content, 'html.parser')
-        xml_input = soup.find('input', {'id': 'landing-page-xml'})
-        if xml_input and xml_input.get('value'):
-            catalog = _parse_esc_catalog(urllib.parse.unquote(xml_input['value']))
-            if len(catalog) >= 50:  # Expect at least 50 real services
-                print(f"Fetched {len(catalog)} ESC services dynamically")
-                _ESC_CATALOG = catalog
-                return catalog
+        catalog = fetch_docs_catalog(ESC_DOCS_BASE)
+        if len(catalog) >= 50:  # Expect at least 50 real services
+            print(f"Fetched {len(catalog)} ESC services dynamically")
+            _ESC_CATALOG = catalog
+            return catalog
         print("Dynamic fetch returned insufficient data")
     except Exception as e:
         print(f"Dynamic fetch failed: {e}")
@@ -241,6 +259,8 @@ _CATEGORY_SYNONYMS.update({
     'iot': 'Internet of Things', 'quantum': 'Quantum Technologies',
     'customer experience': 'Business Applications', 'supply chain': 'Business Applications',
     'marketplace': 'Other', 'aws marketplace listing': 'Other',
+    'compute hpc': 'Compute', 'game development': 'Games', 'quantum computing': 'Quantum Technologies',
+    'internet of things iot': 'Internet of Things',
 })
 
 
@@ -279,7 +299,12 @@ def script_json(value):
     return json.dumps(value).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
 
 
+# Renamed services whose sources still show the old name (service_key -> current full name)
+_RENAMED = {'devops agent': 'AWS Ops Agent'}  # aws.amazon.com/devops-agent/ -> /ops-agent/
+
+
 def make_service(full_name, desc, link, cclass, symbols):
+    full_name = _RENAMED.get(service_key(full_name), full_name)
     prefix, clean_name = parse_name(full_name)
     clean_name = _ESC_SHORT_NAMES.get(clean_name, clean_name)
     symbol = create_symbol(symbols, clean_name)
@@ -312,7 +337,8 @@ _KNOWN_PREFIXES = {
 def parse_name(name):
     search = re.search(r"(AWS|Amazon)*\s*(.*)", name)
     # Unknown prefix stays empty: "Elastic Load Balancing" or "Kiro" have none
-    prefix = search.group(1) or _KNOWN_PREFIXES.get(service_key(name), '')
+    # The prefix learned from the Directory API wins: the nav says "AWS EMR", the service is Amazon EMR
+    prefix = _KNOWN_PREFIXES.get(service_key(name)) or search.group(1) or ''
     name = search.group(2)
     name = re.sub(r"\s*\([^)]*\)", "", name).strip()  # keep text after "(MSK)", e.g. "Serverless"
     return prefix, name
@@ -345,8 +371,63 @@ _ESC_NAME_ALIASES.update({  # names used by Directory API / scraped nav -> docs.
     'Billing & Cost Management': 'Billing and Cost Management',
 })
 
-# docs.aws.eu files Amazon Q under "AWS Management Console"
-_ESC_CATEGORY_OVERRIDES = {'Q': 'Artificial Intelligence'}
+# Category for services the AWS docs do not list or file only under a cross-cutting card
+# (match_key -> canonical category). Everything else takes its category from the AWS docs.
+_CATEGORY_OVERRIDES = {
+    'graviton': 'Compute',  # processor family; the Directory API tags it as AI
+    'q': 'Artificial Intelligence',  # docs file Amazon Q under "AWS Management Console"
+}
+_MATCH_ALIASES = {k.lower(): v.lower() for k, v in _ESC_NAME_ALIASES.items()}
+
+
+def match_key(name):
+    """service_key that also bridges abbreviations: 'Amazon EC2' == 'Amazon Elastic Compute Cloud'."""
+    key = service_key(name)
+    return _MATCH_ALIASES.get(key, key)
+
+
+def docs_category_map(catalog):
+    """match_key -> canonical category from a docs catalog; cross-cutting and unknown cards are skipped."""
+    cat_map = {}
+    for entry in catalog:
+        cname = canonical_category(entry['category'])
+        if _category_key(entry['category']) not in _WEAK_DOC_CARDS and cname in CANONICAL_CATEGORIES:
+            name = _RENAMED.get(service_key(entry['name']), entry['name'])  # docs may lag a rename
+            cat_map.setdefault(match_key(name), cname)
+    return cat_map
+
+
+def load_docs_categories():
+    """Categories of the global AWS docs (docs.aws.amazon.com), so a service sits in the same
+    category on every tab. Falls back to the snapshot docs_categories.json."""
+    try:
+        cat_map = docs_category_map(fetch_docs_catalog(DOCS_GLOBAL_BASE))
+        if len(cat_map) >= 100:
+            print(f"Loaded {len(cat_map)} service categories from {DOCS_GLOBAL_BASE}")
+            return cat_map
+        print(f"WARNING: only {len(cat_map)} categories from {DOCS_GLOBAL_BASE}")
+    except Exception as e:
+        print(f"WARNING: docs categories fetch failed: {e}")
+    path = os.path.join(os.path.dirname(__file__), 'docs_categories.json')
+    with open(path, encoding='utf-8') as f:
+        print("Using docs_categories.json snapshot")
+        return json.load(f)['categories']
+
+
+def apply_categories(periodic, cat_map):
+    """Move every service into its AWS-docs category (overrides first); programs stay in their category."""
+    regrouped = {c['name']: new_category(c['name']) for c in periodic['categories']}
+    for cat in periodic['categories']:
+        for s in cat['services']:
+            cname = cat['name']
+            if cname != PROGRAMS_CATEGORY:
+                key = match_key(s['full_name'])
+                cname = _CATEGORY_OVERRIDES.get(key) or cat_map.get(key) or cname
+            target = regrouped.setdefault(cname, new_category(cname))
+            s['category'] = target['class']
+            target['services'].append(s)
+    periodic['categories'] = sorted((c for c in regrouped.values() if c['services']),
+                                    key=lambda c: c['name'] == PROGRAMS_CATEGORY)
 
 # Programs, features, instance types, docs pages and duplicates that are not services.
 # Matched case-insensitively on the normalized name (no AWS/Amazon prefix, no trailing parenthetical).
@@ -359,12 +440,21 @@ NON_SERVICES = {n.lower() for n in [
     'Q in AWS Supply Chain', 'Q Developer Code Reviewer', 'Q Developer Code Comprehension',
     'Q Code Transformation', 'Q in QuickSight', 'Q Business index', 'Trainium2',
     'S3 Express One Zone', 'Personal Health Dashboard',
-    # Scraped navigation: umbrella entry duplicating the individual Connect tiles
-    'The Amazon Connect Family',
+    # Scraped navigation: umbrella entries duplicating the individual tiles
+    'The Amazon Connect Family', 'Internet of Things',
     # docs.aws.eu: documentation pages and tools
     'Service Endpoints', 'Security Documentation', 'Pricing Calculator', 'Tools for PowerShell',
 ]}
 
+
+# Discontinued services the sources still list. Evidence (checked 2026-12-04): "End of support notice"
+# on the product page or user guide, or the product page redirects to aws.amazon.com or to a successor.
+DISCONTINUED = {n.lower() for n in [
+    'Chime', 'Proton', 'Pinpoint', 'App Mesh',  # end-of-support notices (Feb, Oct, Oct, Sep 2026)
+    'QLDB', 'Quantum Ledger Database', 'Elastic Transcoder', 'IoT Button',  # page redirects to successor
+    'DeepComposer', 'Dash Cart', 'FinSpace', 'Lookout for Equipment', 'Lookout for Metrics',
+    'Lookout for Vision', 'Elemental MediaStore', 'MediaStore', 'Nimble Studio', 'One Enterprise',
+]}
 
 # Programs and offerings (not services): shown in their own category with dashed tiles.
 PROGRAMS = {n.lower() for n in [
@@ -379,7 +469,7 @@ def is_program(name):
 
 def is_non_service(name):
     n = service_key(name)
-    return n in NON_SERVICES or n.startswith('sdk for ')
+    return n in NON_SERVICES or n in DISCONTINUED or n.startswith('sdk for ')
 
 
 def service_key(name):
@@ -524,6 +614,37 @@ def create_symbol(symbols, name):
     print("Couldn't generate symbol for %s: %s" % (name, chars))
     return ""
 
+def directory_category(item_obj):
+    """Canonical category of a Directory API item. The badge is the category the card shows;
+    the tags also list secondary categories (CloudHSM: 'Storage'), so they only fill in."""
+    candidates = []
+    badge = item_obj.get('item', {}).get('additionalFields', {}).get('badge')
+    if isinstance(badge, str):
+        try:
+            vals = json.loads(badge).get('value')
+            candidates += vals[:1] if isinstance(vals, list) else []
+        except (ValueError, AttributeError):
+            pass
+    tags = item_obj.get('tags', [])
+    for namespace in ('GLOBAL#aws-technology-categories', 'GLOBAL#aws-tech-category'):
+        candidates += [t.get('name') for t in tags if t.get('tagNamespaceId') == namespace and t.get('name')]
+    for cand in candidates:
+        if canonical_category(cand) in CANONICAL_CATEGORIES:
+            return canonical_category(cand)
+    return 'Other'
+
+
+def order_directory_items(items):
+    """Featured cards (hp=fa) and cards without category tags last: the dedupe keeps the first item, and
+    those duplicates point to other pages ('SageMaker AI' -> /sagemaker/studio/ or /sagemaker/).
+    Some services exist only as such cards, so they are kept, just ordered last."""
+    def rank(it):
+        featured = 'hp=fa' in (it.get('item', {}).get('additionalFields', {}).get('ctaLink') or '')
+        untagged = not any('categor' in (t.get('tagNamespaceId') or '') for t in it.get('tags', []))
+        return featured, untagged
+    return sorted(items, key=rank)
+
+
 # Funktion zum Sammeln von Daten aus der Verzeichnis-API
 def get_data_from_directory():
     periodic = {'categories': [], 'title': "Periodic Table of Amazon Web Services",
@@ -536,7 +657,7 @@ def get_data_from_directory():
     names = {}
     
     # Use AWS Products Directory endpoint to get services/features
-    items = fetch_directory_items()
+    items = order_directory_items(fetch_directory_items())
     if len(items) < 50:
         print(f"WARNING: Directory API returned only {len(items)} items — possible pagination failure or API issue")
 
@@ -550,34 +671,6 @@ def get_data_from_directory():
             for key in keys + ([abbrev.group(1).lower()] if abbrev else []):
                 _KNOWN_PREFIXES.setdefault(key, m.group(1))
 
-    # Group items into categories using aws-technology-categories (preferred),
-    # falling back to aws-tech-category / badge, else 'Other'. All map onto CANONICAL_CATEGORIES.
-    def derive_category_name(item_obj):
-        tags = item_obj.get('tags', [])
-        # Prefer aws-technology-categories (proper cased names)
-        for tg in tags:
-            if tg.get('tagNamespaceId') == 'GLOBAL#aws-technology-categories':
-                nm = tg.get('name') or ''
-                if nm:
-                    return canonical_category(nm)
-        # Fallback: aws-tech-category slug → friendly
-        for tg in tags:
-            if tg.get('tagNamespaceId') == 'GLOBAL#aws-tech-category':
-                if tg.get('name'):
-                    return canonical_category(tg['name'])
-        # Secondary fallback: additionalFields.badge JSON containing category labels
-        af = item_obj.get('item', {}).get('additionalFields', {})
-        badge = af.get('badge')
-        if isinstance(badge, str):
-            try:
-                bj = json.loads(badge)
-                vals = bj.get('value') if isinstance(bj, dict) else None
-                if isinstance(vals, list) and vals:
-                    return canonical_category(vals[0])
-            except Exception:
-                pass
-        # Default
-        return 'Other'
 
     categories_by_name = {}
 
@@ -629,7 +722,7 @@ def get_data_from_directory():
                 link = lnk
 
         # Determine category
-        cname = PROGRAMS_CATEGORY if is_program(name) else derive_category_name(it)
+        cname = PROGRAMS_CATEGORY if is_program(name) else directory_category(it)
         if cname not in categories_by_name:
             categories_by_name[cname] = new_category(cname)
         categories_by_name[cname]['services'].append(
@@ -739,22 +832,110 @@ def get_data_from_scrape():
         )
     return periodic
 
-def add_programs(periodic, extra):
-    """Append the programs of another source to periodic's Programs category.
-    The Directory API lists almost no programs; the scraped navigation does."""
+def _page(url):
+    """Host + path, the identity of a page (query and trailing slash ignored)."""
+    p = urlparse(url or '')
+    return p.netloc.lower() + p.path.rstrip('/').lower()
+
+
+def tab_entries(periodic):
+    """Services of a tab as plain entries for add_missing_services."""
+    return [{'full_name': s['full_name'], 'category': c['name'], 'link': s['link'], 'desc': s['desc']}
+            for c in periodic['categories'] for s in c['services']]
+
+
+def add_missing_services(periodic, entries):
+    """Append services periodic lacks. Same match_key or same page = same service.
+    entries: [{full_name, category, link, desc}]; docs.aws.eu links become docs.aws.amazon.com links."""
     services = [s for c in periodic['categories'] for s in c['services']]
     symbols = {s['symbol']: s['name'] for s in services}  # keep symbols unique within this tab
-    known = {service_key(s['full_name']) for s in services}
-    programs = [s for c in extra['categories'] for s in c['services']
-                if s.get('program') and service_key(s['full_name']) not in known]
-    if not programs:
+    keys = {match_key(s['full_name']) for s in services}
+    pages = {_page(s['link']) for s in services}
+    by_name = {c['name']: c for c in periodic['categories']}
+    for e in entries:
+        link = e['link'] or ''
+        if link.startswith(ESC_DOCS_BASE + '/'):
+            link = DOCS_GLOBAL_BASE + link[len(ESC_DOCS_BASE):]
+        key = match_key(e['full_name'])
+        if key in keys or _page(link) in pages or is_non_service(e['full_name']):
+            continue
+        cname = PROGRAMS_CATEGORY if is_program(e['full_name']) else canonical_category(e['category'])
+        if cname not in by_name:
+            by_name[cname] = new_category(cname)
+            periodic['categories'].append(by_name[cname])
+        by_name[cname]['services'].append(
+            make_service(e['full_name'], e['desc'], link, by_name[cname]['class'], symbols))
+        keys.add(key)
+        pages.add(_page(link))
+    periodic['categories'].sort(key=lambda c: c['name'] == PROGRAMS_CATEGORY)  # programs last
+
+
+def add_programs(periodic, extra):
+    """Append the programs of another tab (the Directory API lists almost none)."""
+    add_missing_services(periodic, [e for e in tab_entries(extra) if is_program(e['full_name'])])
+
+
+# Share of a tab the link check may remove; more means a network or site problem, not dead services
+MAX_PRUNE_SHARE = 0.15
+
+
+def resolve_links(urls, fetch=None):
+    """url -> (HTTP status, final url after redirects); (None, None) if the request failed."""
+    from concurrent.futures import ThreadPoolExecutor
+    fetch = fetch or (lambda u: get(u, headers=HEADERS, timeout=10, stream=True))  # stream: skip bodies
+
+    def one(url):
+        try:
+            resp = fetch(url)
+            resp.close()
+            return url, (resp.status_code, resp.url)
+        except Exception:
+            return url, (None, None)
+    with ThreadPoolExecutor(max_workers=32) as pool:
+        return dict(pool.map(one, urls))
+
+
+def prune_services(periodic, resolved):
+    """Remove services whose page is gone (404/410, or redirect to the aws.amazon.com home page) or
+    redirects to another tile's page (merged/renamed). Moved pages get their new link.
+    Unknown results (network errors, 403, 5xx) never remove anything."""
+    services = [s for c in periodic['categories'] for s in c['services']]
+    pages = {_page(s['link']) for s in services}
+    drop = {}
+    for s in services:
+        status, final = resolved.get(s['link'], (None, None))
+        if status in (404, 410):
+            drop[id(s)] = f"HTTP {status}"
+        elif status == 200 and final and final.startswith('https://') and _page(final) != _page(s['link']):
+            target = urlparse(final)
+            if target.netloc == 'aws.amazon.com' and target.path in ('', '/'):
+                drop[id(s)] = 'product page redirects to the aws.amazon.com home page'
+            elif _page(final) in pages:
+                drop[id(s)] = f"redirects to another tile's page {final}"
+            else:
+                s['link'] = final
+    if len(drop) > MAX_PRUNE_SHARE * len(services):
+        print(f"WARNING: link check would remove {len(drop)} of {len(services)} services - skipped")
         return
-    category = next((c for c in periodic['categories'] if c['name'] == PROGRAMS_CATEGORY), None)
-    if category is None:
-        category = new_category(PROGRAMS_CATEGORY)
-        periodic['categories'].append(category)  # programs category is always last
-    for s in programs:
-        category['services'].append(make_service(s['full_name'], s['desc'], s['link'], category['class'], symbols))
+    for s in services:
+        if id(s) in drop:
+            print(f"Removed {s['full_name']}: {drop[id(s)]}")
+    for c in periodic['categories']:
+        c['services'] = [s for s in c['services'] if id(s) not in drop]
+    periodic['categories'] = [c for c in periodic['categories'] if c['services']]
+
+
+# Wrong links on docs.aws.eu (service_key -> path on docs.aws.eu)
+_ESC_LINK_OVERRIDES = {
+    'aurora': '/AmazonRDS/latest/AuroraUserGuide/',  # docs.aws.eu links the RDS guide
+    'trusted advisor': '/awssupport/latest/user/trusted-advisor.html',  # links the Support guide
+    'account management': '/accounts/latest/reference/',  # links the Organizations guide
+}
+
+
+def esc_link(name, link):
+    path = _ESC_LINK_OVERRIDES.get(service_key(name))
+    return ESC_DOCS_BASE + path if path else link
 
 
 # Funktion zum Sammeln von ESC-Daten (filtert AWS Directory-Daten)
@@ -770,11 +951,10 @@ def get_data_from_esc():
 
     symbols, categories_by_name = {}, {}
     for entry in catalog:
-        cname = (_ESC_CATEGORY_OVERRIDES.get(_normalize_for_esc(entry['name']))
-                 or canonical_category(entry['category']))
+        cname = canonical_category(entry['category'])  # final category: apply_categories
         category = categories_by_name.setdefault(cname, new_category(cname))
-        category['services'].append(
-            make_service(entry['name'], entry['desc'], entry['link'], category['class'], symbols))
+        category['services'].append(make_service(
+            entry['name'], entry['desc'], esc_link(entry['name'], entry['link']), category['class'], symbols))
     periodic['categories'] = list(categories_by_name.values())
 
     # Füge ESC-spezifische Metadaten hinzu
@@ -905,12 +1085,25 @@ def lambda_handler(event, context):
     # Daten aus Web Scraping holen
     scrape_data = get_data_from_scrape()
     data_by_source['scrape'] = scrape_data
-    add_programs(dir_data, scrape_data)  # also updates 'merged' (same object)
+    # The Directory API misses programs and some services the nav or docs.aws.eu list
+    add_missing_services(dir_data, tab_entries(scrape_data))  # also updates 'merged' (same object)
     
     # Daten aus ESC (filtert Directory-Daten)
     print("Generating ESC data...")
     esc_data = get_data_from_esc()
     data_by_source['esc'] = esc_data
+    add_missing_services(dir_data, [dict(e, full_name=e['name'], link=esc_link(e['name'], e['link']))
+                                    for e in load_esc_catalog()])
+
+    # Same category for a service on every tab (AWS docs), then drop dead and merged services
+    cat_map = load_docs_categories()
+    tabs = [dir_data, scrape_data, esc_data]
+    for tab in tabs:
+        apply_categories(tab, cat_map)
+    resolved = resolve_links(sorted({s['link'] for t in tabs for c in t['categories'] for s in c['services']
+                                     if s['link']}))
+    for tab in tabs:
+        prune_services(tab, resolved)
     print(f"ESC data generated with {len(esc_data.get('categories', []))} categories")
     
     # Erstelle die Tab-Navigation für ALLE Quellen VOR der Schleife
@@ -1031,73 +1224,43 @@ def lambda_handler(event, context):
         except Exception as e:
             print(f"WARNING: Failed to upload PWA assets: {e}")
 
-    uploaded = []  # S3 keys to invalidate in CloudFront
+    # Output files: one per source plus the main file (= the default source)
+    default_file = f"{key_prefix}_{DEFAULT_SOURCE}.html"
+    if default_file in html_files:
+        html_files[key] = html_files[default_file]
+    if bucket:
+        publish_html(html_files, bucket)
+    else:
+        for filename, html_content in html_files.items():
+            with open(filename, 'w', encoding='utf-8') as f:
+                f.write(html_content)
+            print(f"Datei {filename} wurde lokal gespeichert")
 
-    # Speichern der generierten HTML-Dateien
-    for filename, html_content in html_files.items():
-        if bucket:  # Wenn S3-Bucket konfiguriert ist
-            try:
-                # Komprimiere HTML mit Gzip für schnellere Übertragung
-                html_bytes = html_content.encode('utf-8')
-                compressed_html = gzip.compress(html_bytes, compresslevel=9)
-                
-                s3.put_object(
-                    ContentType='text/html',
-                    ContentEncoding='gzip',
-                    CacheControl='public, max-age=300, s-maxage=3600',  # short TTL: fallback if invalidation fails
-                    Body=compressed_html,
-                    Bucket=bucket,
-                    Key=filename)
-                uploaded.append(filename)
-                
-                # Berechne Komprimierungsrate
-                compression_ratio = (1 - len(compressed_html) / len(html_bytes)) * 100
-                print(f"Datei {filename} wurde in S3-Bucket {bucket} hochgeladen (komprimiert: {compression_ratio:.1f}% kleiner)")
-            except Exception as e:
-                print(f"Fehler beim Hochladen der Datei {filename} in S3: {e}")
-        else:  # Lokale Speicherung, wenn kein Bucket konfiguriert ist
-            try:
-                # Stellen Sie sicher, dass das Zielverzeichnis existiert
-                output_dir = os.path.dirname(filename)
-                if output_dir and not os.path.exists(output_dir):
-                    os.makedirs(output_dir)
-                
-                with open(filename, 'w', encoding='utf-8') as f:
-                    f.write(html_content)
-                print(f"Datei {filename} wurde lokal gespeichert")
-            except Exception as e:
-                print(f"Fehler beim lokalen Speichern der Datei {filename}: {e}")
-    
-    # Zusätzlich eine index.html-Datei erstellen, die auf die Standardquelle verweist
-    if DEFAULT_SOURCE in data_by_source:
-        # Index ist identisch mit der HTML-Datei der Standardquelle, aber mit angepasstem Titel
-        default_file = f"{key_prefix}_{DEFAULT_SOURCE}.html"
-        if default_file in html_files:
-            if bucket:
-                # Komprimiere auch index.html mit Gzip
-                html_bytes = html_files[default_file].encode('utf-8')
-                compressed_html = gzip.compress(html_bytes, compresslevel=9)
-                
-                s3.put_object(
-                    ContentType='text/html',
-                    ContentEncoding='gzip',
-                    CacheControl='public, max-age=300, s-maxage=3600',  # short TTL: fallback if invalidation fails
-                    Body=compressed_html,
-                    Bucket=bucket,
-                    Key=key)  # Standarddateiname (meistens index.html)
-                uploaded.append(key)
-                
-                compression_ratio = (1 - len(compressed_html) / len(html_bytes)) * 100
-                print(f"Standarddatei {key} wurde in S3-Bucket {bucket} hochgeladen (komprimiert: {compression_ratio:.1f}% kleiner)")
-            else:
-                try:
-                    with open(key, 'w', encoding='utf-8') as f:
-                        f.write(html_files[default_file])
-                    print(f"Standarddatei {key} wurde lokal gespeichert")
-                except Exception as e:
-                    print(f"Fehler beim lokalen Speichern der Standarddatei {key}: {e}")
 
+def publish_html(files, bucket_name):
+    """Upload gzip-compressed HTML, invalidate the uploaded files in CloudFront, and fail the run if any
+    upload failed: a swallowed error leaves a tab stale while the Lambda reports success."""
+    uploaded, failed = [], []
+    for filename, html_content in files.items():
+        try:
+            html_bytes = html_content.encode('utf-8')
+            compressed_html = gzip.compress(html_bytes, compresslevel=9)
+            s3.put_object(
+                ContentType='text/html',
+                ContentEncoding='gzip',
+                CacheControl='public, max-age=300, s-maxage=3600',  # short TTL: fallback if invalidation fails
+                Body=compressed_html,
+                Bucket=bucket_name,
+                Key=filename)
+            uploaded.append(filename)
+            compression_ratio = (1 - len(compressed_html) / len(html_bytes)) * 100
+            print(f"Datei {filename} wurde in S3-Bucket {bucket_name} hochgeladen (komprimiert: {compression_ratio:.1f}% kleiner)")
+        except Exception as e:
+            print(f"ERROR: upload of {filename} to S3 failed: {e}")
+            failed.append(filename)
     invalidate_cloudfront(uploaded)
+    if failed:
+        raise RuntimeError(f"S3 upload failed for {', '.join(failed)}")
 
 # Wenn das Skript direkt ausgeführt wird (nicht als Lambda)
 if __name__ == "__main__":

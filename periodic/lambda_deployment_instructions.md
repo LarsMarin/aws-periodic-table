@@ -232,7 +232,7 @@ aws lambda get-function-configuration --function-name <function-name>
 ### Common Issues
 
 **Issue: Lambda timeout**
-- Increase timeout in `infrastructure/template.yaml` (currently: 60 seconds)
+- Increase timeout in `infrastructure/template.yaml` (currently: 300 seconds; a run takes about 30 seconds)
 
 **Issue: Missing dependencies**
 - Ensure all dependencies are in `lib/` directory
