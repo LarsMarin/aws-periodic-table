@@ -139,6 +139,7 @@
     ul.LegendLabels button.dimmed { opacity: .35; }
     ul.LegendLabels button[aria-pressed="true"] { text-decoration: underline; }
     ul.LegendLabels button.legend-reset { color: #f86b00; }
+    .LegendBar { display: none; }
 
     /* Category color classes for legend spans */
     {{#categories}}
@@ -562,6 +563,34 @@
     }
 
     /* ── Mobile (<768px): compact grid, touch-friendly ── */
+    @media (max-width: 1023px) {
+      .Grid > .Legend { display: none; }
+      .LegendBar { display: block; position: sticky; left: 0; margin: 0 0 12px; }
+      .LegendBar summary {
+        display: flex; align-items: center; min-height: 40px; padding: 0 12px; box-sizing: border-box;
+        border: 1px solid #ddd; border-radius: 8px; background: #fff; font-size: 16px; cursor: pointer;
+      }
+      .LegendBar summary::before { content: "\25B8"; margin-right: 8px; }
+      .LegendBar[open] summary::before { content: "\25BE"; }
+      .LegendBar summary::-webkit-details-marker { display: none; }
+      .LegendBar summary:focus-visible { outline: 2px solid #f86b00; outline-offset: 2px; }
+      .LegendBar .legend-count { margin-left: 4px; color: #f86b00; font-weight: bold; }
+      .LegendBar[open] ul.LegendChips { margin-top: 8px; }
+      ul.LegendLabels.LegendChips {
+        float: none; column-count: auto; -moz-column-count: auto; -webkit-column-count: auto;
+        display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px;
+      }
+      ul.LegendLabels.LegendChips li { margin: 0; }
+      ul.LegendLabels.LegendChips button {
+        display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; box-sizing: border-box;
+        border: 1px solid #ddd; border-radius: 16px; background: #fff;
+      }
+      ul.LegendLabels.LegendChips li span { width: 10px; height: 10px; margin-right: 6px; }
+      ul.LegendLabels.LegendChips button[aria-pressed="true"] { border-color: #333; font-weight: bold; text-decoration: none; }
+      ul.LegendLabels.LegendChips button.legend-reset { border-color: #f86b00; }
+      ul.LegendLabels.LegendChips button[hidden] { display: none; }
+    }
+
     @media (max-width: 767px) {
       .Wrapper { width: 100%; padding: 0 8px; box-sizing: border-box; overflow-x: auto; -webkit-overflow-scrolling: touch; }
       .Grid {
@@ -627,8 +656,9 @@
         btn.setAttribute('aria-pressed', String(on));
         btn.classList.toggle('dimmed', selectedCats.size > 0 && !on);
       });
-      const reset = document.getElementById('legend-reset');
-      if (reset) reset.hidden = selectedCats.size === 0;
+      document.querySelectorAll('.legend-reset').forEach(b => { b.hidden = selectedCats.size === 0; });
+      // Collapsed chip bar still shows that a filter is active
+      document.querySelectorAll('.legend-count').forEach(el => { el.textContent = selectedCats.size ? ` (${selectedCats.size})` : ''; });
       writeHash(toggle ? escOnly : carriedEsc);
     }
 
@@ -790,13 +820,23 @@
       </div>
       {{/global_regions}}
       
+      <!-- Small screens: legend as tappable chips above the grid (the in-grid legend has no room there) -->
+      <details class="LegendBar">
+        <summary>Filter by category<span class="legend-count"></span></summary>
+        <ul class="LegendLabels LegendChips">
+          {{#categories}}
+          <li><button type="button" data-cat="{{class}}" aria-pressed="false" onclick="toggleCategory(this.dataset.cat)"><span class="legend-{{class}}"></span>{{name}}</button></li>
+          {{/categories}}
+          <li><button type="button" class="legend-reset" onclick="resetCategories()" hidden>Show all</button></li>
+        </ul>
+      </details>
       <div class="Grid">
         <div class="Legend">
           <ul class="LegendLabels">
             {{#categories}}
             <li><button type="button" data-cat="{{class}}" aria-pressed="false" onclick="toggleCategory(this.dataset.cat)"><span class="legend-{{class}}"></span>{{name}}</button></li>
             {{/categories}}
-            <li><button type="button" id="legend-reset" class="legend-reset" onclick="resetCategories()" hidden>Show all</button></li>
+            <li><button type="button" class="legend-reset" onclick="resetCategories()" hidden>Show all</button></li>
           </ul>
         </div>
         {{#categories}}

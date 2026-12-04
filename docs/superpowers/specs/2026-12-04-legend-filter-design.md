@@ -27,6 +27,10 @@ Fragment, not query string: a query string would reach the server, split the Clo
 - `esc=1` applies only where the toggle exists (global tabs).
 - Security: fragment values are only compared against the legend's existing `data-cat` values; never used in selectors or HTML. Unknown values are dropped.
 
+## Small screens (< 1024 px)
+
+The in-grid legend has only two grid rows of room there and overflowed onto the tiles (pre-existing), with 12 px tap targets. Below 1024 px it is hidden and a chip bar (`.LegendBar`, same buttons, min 32 px tall, sticky on horizontal scroll) sits above the grid, as a native `<details>` collapsed by default; its summary shows the number of selected categories. Both legends share state; reset buttons are addressed by class.
+
 ## Verification
 
 Template test for the buttons and `data-cat`; headless browser check: select, check URL, reload link, check state, combine with ESC toggle.

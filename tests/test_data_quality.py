@@ -189,3 +189,6 @@ def test_legend_is_filter_ui():
     assert '<button type="button" data-cat="{{class}}" aria-pressed="false"' in tpl
     assert 'data-cat="{{category}}"' in tpl  # tiles carry their category
     assert 'onchange="toggleESCFilter()"' in tpl and 'function applyFilters()' in tpl
+    assert 'class="LegendLabels LegendChips"' in tpl  # small screens: chip bar above the grid
+    assert '<details class="LegendBar">' in tpl  # collapsible, closed by default
+    assert 'id="legend-reset"' not in tpl  # two legends: reset buttons by class, no duplicate id
