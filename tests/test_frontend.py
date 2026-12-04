@@ -138,3 +138,11 @@ def test_original_author_is_credited(html):
     with open(os.path.join(PERIODIC, '..', 'README.md'), encoding='utf-8') as f:
         readme = f.read()
     assert 'Jerry Hargrove' in readme and original in readme
+
+
+def test_footer_links_do_not_break_inside():
+    # On phones "Inspired by the original by Jerry Hargrove" broke between first and last name
+    with open(os.path.join(PERIODIC, 'base_template.mustache'), encoding='utf-8') as f:
+        tpl = f.read()
+    block = tpl[tpl.index('.FooterContent a {'):]
+    assert 'white-space: nowrap' in block[:block.index('}')]
