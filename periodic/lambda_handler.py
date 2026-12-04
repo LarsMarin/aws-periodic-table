@@ -15,7 +15,16 @@ from base64_images import LOGO_DATA_URI, FAVICON_DATA_URI
 # Optional: Wählen Sie Datenquelle und Verzeichnis-API-Größe über die Umgebung
 # Unterstützte Quellen: scrape, directory, esc (merged verhält sich derzeit wie directory)
 SUPPORTED_SOURCES = ['scrape', 'directory', 'esc']
-DEFAULT_SOURCE = os.environ.get('PERIODIC_DATA_SOURCE', 'scrape')
+def default_source(value):
+    """Source of index.html; 'merged' is an alias of 'directory'."""
+    value = {'merged': 'directory'}.get(value, value)
+    if value not in SUPPORTED_SOURCES:
+        print(f"WARNING: unknown PERIODIC_DATA_SOURCE {value!r} - using 'scrape'")
+        return 'scrape'
+    return value
+
+
+DEFAULT_SOURCE = default_source(os.environ.get('PERIODIC_DATA_SOURCE', 'scrape'))
 
 # AWS Products Directory endpoint base (pagination handled by fetch_directory_items)
 AWS_PRODUCTS_API_BASE = (
@@ -52,18 +61,14 @@ def invalidate_cloudfront(paths, distribution_id=None, client=None):
         return None
     client = client or boto3.client('cloudfront')
     items = sorted({'/' + p.lstrip('/') for p in paths})
-    try:
-        resp = client.create_invalidation(
-            DistributionId=distribution_id,
-            InvalidationBatch={'Paths': {'Quantity': len(items), 'Items': items},
-                               'CallerReference': f"periodic-{datetime.now().strftime('%Y%m%d%H%M%S%f')}"})
-        inv_id = resp['Invalidation']['Id']
-        print(f"CloudFront invalidation {inv_id} started for {items}")
-        return inv_id
-    except Exception as e:
-        # Upload already succeeded; stale cache expires via s-maxage anyway
-        print(f"WARNING: CloudFront invalidation failed: {e}")
-        return None
+    # Errors propagate: a wrong ID or missing permission must fail the run and reach the alarm
+    resp = client.create_invalidation(
+        DistributionId=distribution_id,
+        InvalidationBatch={'Paths': {'Quantity': len(items), 'Items': items},
+                           'CallerReference': f"periodic-{datetime.now().strftime('%Y%m%d%H%M%S%f')}"})
+    inv_id = resp['Invalidation']['Id']
+    print(f"CloudFront invalidation {inv_id} started for {items}")
+    return inv_id
 
 # Reserve keywords for special cases, including single and 3-letter symbols
 reserved_symbols = {
@@ -181,9 +186,9 @@ def load_esc_catalog():
             print(f"Fetched {len(catalog)} ESC services dynamically")
             _ESC_CATALOG = catalog
             return catalog
-        print("Dynamic fetch returned insufficient data")
+        print(f"WARNING: docs.aws.eu returned only {len(catalog)} services")
     except Exception as e:
-        print(f"Dynamic fetch failed: {e}")
+        print(f"WARNING: docs.aws.eu fetch failed: {e}")
 
     print("Using fallback ESC service list from esc_services.json")
     try:
@@ -645,6 +650,11 @@ def order_directory_items(items):
     return sorted(items, key=rank)
 
 
+# Minimum sizes of a healthy source; less means the source failed or changed (about 280 and 105 today)
+MIN_DIRECTORY_ITEMS = 150
+MIN_SCRAPE_SERVICES = 60
+
+
 # Funktion zum Sammeln von Daten aus der Verzeichnis-API
 def get_data_from_directory():
     periodic = {'categories': [], 'title': "Periodic Table of Amazon Web Services",
@@ -658,8 +668,9 @@ def get_data_from_directory():
     
     # Use AWS Products Directory endpoint to get services/features
     items = order_directory_items(fetch_directory_items())
-    if len(items) < 50:
-        print(f"WARNING: Directory API returned only {len(items)} items — possible pagination failure or API issue")
+    if len(items) < MIN_DIRECTORY_ITEMS:
+        # Otherwise the tab would be rebuilt from the scrape and ESC entries and look plausible
+        raise RuntimeError(f"Directory API returned only {len(items)} items (about 280 expected)")
 
     for it in items:
         title = (it.get('item', {}).get('additionalFields', {}).get('title') or '').strip()
@@ -784,8 +795,7 @@ def get_data_from_scrape():
                     break
 
             if not products_menu or 'subNav' not in products_menu:
-                print("Could not find Products menu")
-                return periodic
+                raise RuntimeError("Could not find Products menu")
 
             # Process each category
             for cat_item in products_menu['subNav']:
@@ -825,7 +835,7 @@ def get_data_from_scrape():
         print(f"Error during scraping: {e}")
 
     total_services = sum(len(cat['services']) for cat in periodic['categories'])
-    if total_services < 100:
+    if total_services < MIN_SCRAPE_SERVICES:
         raise RuntimeError(
             f"Scraping returned only {total_services} services — "
             "AWS page structure may have changed. Check https://aws.amazon.com/products/"
@@ -850,14 +860,15 @@ def add_missing_services(periodic, entries):
     services = [s for c in periodic['categories'] for s in c['services']]
     symbols = {s['symbol']: s['name'] for s in services}  # keep symbols unique within this tab
     keys = {match_key(s['full_name']) for s in services}
-    pages = {_page(s['link']) for s in services}
+    pages = {_page(s['link']) for s in services if s['link']}
     by_name = {c['name']: c for c in periodic['categories']}
     for e in entries:
         link = e['link'] or ''
         if link.startswith(ESC_DOCS_BASE + '/'):
             link = DOCS_GLOBAL_BASE + link[len(ESC_DOCS_BASE):]
-        key = match_key(e['full_name'])
-        if key in keys or _page(link) in pages or is_non_service(e['full_name']):
+        key = match_key(_RENAMED.get(service_key(e['full_name']), e['full_name']))
+        page = _page(link)
+        if key in keys or (page and page in pages) or is_non_service(e['full_name']):
             continue
         cname = PROGRAMS_CATEGORY if is_program(e['full_name']) else canonical_category(e['category'])
         if cname not in by_name:
@@ -866,7 +877,8 @@ def add_missing_services(periodic, entries):
         by_name[cname]['services'].append(
             make_service(e['full_name'], e['desc'], link, by_name[cname]['class'], symbols))
         keys.add(key)
-        pages.add(_page(link))
+        if page:
+            pages.add(page)
     periodic['categories'].sort(key=lambda c: c['name'] == PROGRAMS_CATEGORY)  # programs last
 
 
@@ -877,6 +889,10 @@ def add_programs(periodic, extra):
 
 # Share of a tab the link check may remove; more means a network or site problem, not dead services
 MAX_PRUNE_SHARE = 0.15
+# aws.amazon.com pages that mean "product page gone": home page, localized home (/de/, /pt-br/), /products/.
+# Locales are listed explicitly: /ai/ or /iq/ are real pages.
+_GENERIC_PAGE = re.compile(r'^/?(?:(?:ar|cn|de|en|es|fr|id|it|ja|ko|pt|ru|th|tr|tw|vi|zh)(?:-[a-z]{2})?/?)?'
+                           r'(?:products/?)?$')
 
 
 def resolve_links(urls, fetch=None):
@@ -892,7 +908,12 @@ def resolve_links(urls, fetch=None):
         except Exception:
             return url, (None, None)
     with ThreadPoolExecutor(max_workers=32) as pool:
-        return dict(pool.map(one, urls))
+        resolved = dict(pool.map(one, urls))
+    failed = [u for u, (status, _) in resolved.items() if status is None]
+    if failed:  # transient timeouts under load: retry once, more gently
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            resolved.update(pool.map(one, failed))
+    return resolved
 
 
 def prune_services(periodic, resolved):
@@ -908,12 +929,16 @@ def prune_services(periodic, resolved):
             drop[id(s)] = f"HTTP {status}"
         elif status == 200 and final and final.startswith('https://') and _page(final) != _page(s['link']):
             target = urlparse(final)
-            if target.netloc == 'aws.amazon.com' and target.path in ('', '/'):
-                drop[id(s)] = 'product page redirects to the aws.amazon.com home page'
+            if target.netloc == 'aws.amazon.com' and _GENERIC_PAGE.match(target.path):
+                drop[id(s)] = f"product page redirects to the generic page {final}"
             elif _page(final) in pages:
                 drop[id(s)] = f"redirects to another tile's page {final}"
-            else:
+            elif target.netloc == urlparse(s['link']).netloc:  # never adopt a link to another site
                 s['link'] = final
+                pages.add(_page(final))  # a second tile moving to the same page is a duplicate
+    unresolved = sum(1 for s in services if s['link'] and resolved.get(s['link'], (None,))[0] is None)
+    if unresolved:
+        print(f"WARNING: link check could not resolve {unresolved} of {len(services)} links")
     if len(drop) > MAX_PRUNE_SHARE * len(services):
         print(f"WARNING: link check would remove {len(drop)} of {len(services)} services - skipped")
         return
@@ -946,8 +971,7 @@ def get_data_from_esc():
     # Tiles come straight from docs.aws.eu: many ESC services are missing from the Directory API
     catalog = load_esc_catalog()
     if not catalog:
-        print("Warning: No ESC services loaded, returning empty periodic table")
-        return periodic
+        raise RuntimeError("No ESC services: docs.aws.eu fetch and esc_services.json fallback both failed")
 
     symbols, categories_by_name = {}, {}
     for entry in catalog:
@@ -1217,12 +1241,14 @@ def lambda_handler(event, context):
                 html_files[filename] = html
     
     # Upload PWA assets (manifest, service worker, icons)
+    pwa_error = None
     if bucket:
         cache_version = datetime.now().strftime('%Y-%m-%d')
         try:
             upload_pwa_assets(bucket, cache_version)
         except Exception as e:
-            print(f"WARNING: Failed to upload PWA assets: {e}")
+            pwa_error = e  # raised after the pages are published
+            print(f"ERROR: Failed to upload PWA assets: {e}")
 
     # Output files: one per source plus the main file (= the default source)
     default_file = f"{key_prefix}_{DEFAULT_SOURCE}.html"
@@ -1230,6 +1256,8 @@ def lambda_handler(event, context):
         html_files[key] = html_files[default_file]
     if bucket:
         publish_html(html_files, bucket)
+        if pwa_error:  # a stale sw.js keeps serving old cached pages
+            raise RuntimeError(f"PWA asset upload failed: {pwa_error}")
     else:
         for filename, html_content in html_files.items():
             with open(filename, 'w', encoding='utf-8') as f:

@@ -215,27 +215,30 @@ fi
 
 # Deploy CloudFormation stack
 print_info "Deploying CloudFormation stack: $STACK_NAME"
-DEPLOY_CMD="aws --region $REGION cloudformation deploy \
-    --template-file infrastructure/package.yaml \
-    --stack-name $STACK_NAME \
-    --capabilities CAPABILITY_IAM \
-    --parameter-overrides Bucket=$OUTPUT_BUCKET Key=$OUTPUT_KEY"
+# Array, not eval: values from deploy.config or flags are passed as-is, never run as shell code
+DEPLOY_CMD=(aws --region "$REGION" cloudformation deploy
+    --template-file infrastructure/package.yaml
+    --stack-name "$STACK_NAME"
+    --capabilities CAPABILITY_IAM
+    --parameter-overrides "Bucket=$OUTPUT_BUCKET" "Key=$OUTPUT_KEY")
 
 # Lambda invalidates CloudFront itself after each (also the monthly) run
 if [ -n "$CLOUDFRONT_ID" ]; then
-    DEPLOY_CMD="$DEPLOY_CMD CloudFrontId=$CLOUDFRONT_ID"
+    DEPLOY_CMD+=("CloudFrontId=$CLOUDFRONT_ID")
 fi
 
 # E-mail alarm when a run fails
 if [ -n "$ALARM_EMAIL" ]; then
-    DEPLOY_CMD="$DEPLOY_CMD AlarmEmail=$ALARM_EMAIL"
+    DEPLOY_CMD+=("AlarmEmail=$ALARM_EMAIL")
+else
+    print_warning "ALARM_EMAIL not set: no e-mail when a run fails"
 fi
 
 if [ "$FORCE" = true ]; then
-    DEPLOY_CMD="$DEPLOY_CMD --no-fail-on-empty-changeset"
+    DEPLOY_CMD+=(--no-fail-on-empty-changeset)
 fi
 
-eval $DEPLOY_CMD
+"${DEPLOY_CMD[@]}"
 
 if [ $? -ne 0 ]; then
     print_error "Failed to deploy CloudFormation stack"

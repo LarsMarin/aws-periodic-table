@@ -128,7 +128,7 @@ Reserved symbols are maintained in `lambda_handler.py` `reserved_symbols` dictio
 - **Duplicates**: deduped per tab by `service_key` (no AWS/Amazon prefix, no trailing parenthetical); `match_key` also bridges abbreviations (EC2 = Elastic Compute Cloud). Directory API featured cards (`hp=fa`) and untagged cards lose the dedupe (`order_directory_items`)
 - **Prefixes**: `_KNOWN_PREFIXES` is learned from Directory API titles (directory runs first in `lambda_handler`) and wins over the prefix in a scraped title (the nav says "AWS EMR"). Unknown prefix stays empty, never a guessed "AWS"
 - **ESC links**: wrong links on docs.aws.eu are fixed in `_ESC_LINK_OVERRIDES`
-- **Failed runs**: a failed S3 upload fails the run after the rest is uploaded and invalidated (`publish_html`); the CloudWatch alarm (stack parameter `AlarmEmail`, `ALARM_EMAIL` in `deploy.config`) mails on Lambda errors
+- **Failed runs**: the run fails (and the CloudWatch alarm mails, stack parameter `AlarmEmail` / `ALARM_EMAIL` in `deploy.config`) instead of publishing a degraded page when: the Directory API returns fewer than `MIN_DIRECTORY_ITEMS`, the scrape finds fewer than `MIN_SCRAPE_SERVICES`, the ESC catalog and its fallback are empty, an S3 upload fails (`publish_html` uploads and invalidates the rest first), the CloudFront invalidation fails, or the PWA assets fail to upload
 - **Offline fallbacks**: refresh `periodic/esc_services.json` and `periodic/docs_categories.json` with `python3 debug/update_fallbacks.py`
 - Tests: `python3 -m pytest tests`
 

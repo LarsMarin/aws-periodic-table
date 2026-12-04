@@ -300,7 +300,7 @@ Programs and offerings (MAP, EBA, Buy with AWS, ...) are not services. They are 
 
 - **Link check**: every tile link is requested. A tile is removed if its page is gone (404/410, or a redirect to the aws.amazon.com home page) or redirects to another tile's page (service merged or renamed, e.g. AWS Security Agent into AWS Continuum). Moved pages get their new link. Network errors, 403 and 5xx remove nothing, and if more than 15% of a tab would go, nothing is removed. The log lists every removal as `Removed <name>: <reason>`.
 - **Discontinued services** are listed in `DISCONTINUED`, with the evidence (end-of-support notice or removed product page).
-- **Failed runs**: if an S3 upload fails, the run fails after the other files are uploaded and invalidated. Set `ALARM_EMAIL` in `deploy.config` to get an e-mail when a run fails (confirm the subscription mail from AWS after the deploy).
+- **Failed runs**: the run fails instead of publishing a degraded page if a source returns far too little (Directory API, scraped nav, ESC catalog), an S3 upload fails (the other files are still uploaded and invalidated), the CloudFront invalidation fails, or the PWA files fail to upload. Set `ALARM_EMAIL` in `deploy.config` to get an e-mail when a run fails (confirm the subscription mail from AWS after the deploy).
 
 ## Development
 

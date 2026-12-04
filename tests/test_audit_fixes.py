@@ -222,3 +222,88 @@ def test_docs_category_follows_a_renamed_service():
     from lambda_handler import docs_category_map, match_key
     cat_map = docs_category_map([{'name': 'AWS DevOps Agent', 'category': 'Management & Governance'}])
     assert cat_map[match_key('AWS Ops Agent')] == 'Management & Governance'
+
+
+# Review follow-ups: a failed source must fail the run, never publish a degraded tab
+def test_directory_tab_fails_when_the_api_returns_too_little(monkeypatch):
+    import lambda_handler as L
+    monkeypatch.setattr(L, 'fetch_directory_items', lambda: [])
+    with pytest.raises(RuntimeError, match='Directory API'):
+        L.get_data_from_directory()
+
+
+def test_esc_tab_fails_without_catalog(monkeypatch):
+    import lambda_handler as L
+    monkeypatch.setattr(L, 'load_esc_catalog', lambda: [])
+    with pytest.raises(RuntimeError, match='ESC'):
+        L.get_data_from_esc()
+
+
+def test_scrape_guard_leaves_room_below_the_normal_nav_size():
+    import lambda_handler as L
+    assert L.MIN_SCRAPE_SERVICES <= 70  # the nav lists about 105 services
+
+
+def test_prune_keeps_link_when_redirect_leaves_the_host():
+    from lambda_handler import prune_services
+    tab = _tab(('Compute', [('AWS Tools and SDKs', 'https://aws.amazon.com/getting-started/tools-sdks/')] +
+                [(f'AWS Keep{i}', f'https://aws.amazon.com/keep{i}/') for i in range(10)]))
+    prune_services(tab, {'https://aws.amazon.com/getting-started/tools-sdks/': (200, 'https://evil.example/x')})
+    assert tab['categories'][0]['services'][0]['link'] == 'https://aws.amazon.com/getting-started/tools-sdks/'
+
+
+def test_add_missing_services_does_not_treat_empty_links_as_one_page():
+    from lambda_handler import add_missing_services
+    tab = _tab(('Compute', [('Amazon Foo', '')]))
+    add_missing_services(tab, [{'full_name': n, 'category': 'Compute', 'link': '', 'desc': ''}
+                               for n in ('Amazon Baz', 'Amazon Qux')])
+    assert _names(tab)['Compute'] == ['Amazon Foo', 'Amazon Baz', 'Amazon Qux']
+
+
+def test_add_missing_services_knows_renamed_services():
+    from lambda_handler import add_missing_services
+    tab = _tab(('Management & Governance', [('AWS DevOps Agent', 'https://aws.amazon.com/ops-agent/')]))
+    add_missing_services(tab, [{'full_name': 'AWS DevOps Agent', 'category': 'Management & Governance',
+                                'link': 'https://docs.aws.eu/devops-agent/', 'desc': ''}])
+    assert _names(tab) == {'Management & Governance': ['AWS Ops Agent']}
+
+
+def test_prune_treats_locale_home_and_shared_new_targets_as_gone():
+    from lambda_handler import prune_services
+    A = 'https://aws.amazon.com'
+    tab = _tab(('Compute', [('AWS A', f'{A}/a/'), ('AWS B', f'{A}/b/'), ('AWS C', f'{A}/c/')] +
+                [(f'AWS Keep{i}', f'{A}/keep{i}/') for i in range(20)]))
+    prune_services(tab, {f'{A}/a/': (200, f'{A}/en/'), f'{A}/b/': (200, f'{A}/products/'),
+                         f'{A}/c/': (200, f'{A}/new/')})
+    names = [s['full_name'] for s in tab['categories'][0]['services']]
+    assert 'AWS A' not in names and 'AWS B' not in names and 'AWS C' in names
+
+
+def test_merged_default_source_maps_to_directory():
+    from lambda_handler import default_source
+    assert default_source('merged') == 'directory'
+    assert default_source('esc') == 'esc'
+    assert default_source('bogus') == 'scrape'
+
+
+def test_generic_page_pattern_spares_real_two_letter_pages():
+    from lambda_handler import _GENERIC_PAGE
+    for path in ('', '/', '/en/', '/de/', '/pt-br/', '/products/', '/de/products/'):
+        assert _GENERIC_PAGE.match(path), path
+    for path in ('/ai/', '/iq/', '/s3/', '/products/connect/'):
+        assert not _GENERIC_PAGE.match(path), path
+
+
+def test_resolve_links_retries_failed_links_once():
+    from lambda_handler import resolve_links
+    calls = {}
+    class R:
+        status_code, url = 200, 'https://a/'
+        def close(self): pass
+    def fetch(url):
+        calls[url] = calls.get(url, 0) + 1
+        if calls[url] == 1:
+            raise OSError('timeout')
+        return R()
+    assert resolve_links(['https://a/'], fetch) == {'https://a/': (200, 'https://a/')}
+    assert calls['https://a/'] == 2
