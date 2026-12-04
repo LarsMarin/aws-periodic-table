@@ -625,7 +625,11 @@
       .Prefix { font-size: 5px; }
       .Header { flex-direction: column; align-items: center; gap: 8px; }
       .Header img { width: 140px; }
-      .tabs { flex-wrap: wrap; gap: 8px; }
+      /* Fixed cells: a tab rendered half-way while the page streams in cannot jump between rows */
+      .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .tab { text-align: center; }
+      .esc-filter-container { justify-content: center; }
+      .service-search { grid-column: 1 / -1; width: 100%; box-sizing: border-box; }
       .tab { font-size: 13px; padding: 8px 14px; }
       .esc-filter-container { margin-left: 0; }
       ul.LegendLabels { font-size: 9px; column-count: 2; }

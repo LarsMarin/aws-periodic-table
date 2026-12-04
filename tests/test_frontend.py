@@ -103,3 +103,12 @@ def test_logo_cropped_to_visible_area(html):
     assert w > 3 * h
     img = re.search(r'<img[^>]*alt="tecRacer"[^>]*>', html).group(0)
     assert f'width="{w}"' in img and f'height="{h}"' in img  # reserves the space, no layout shift
+
+
+def test_mobile_tab_bar_does_not_reflow_while_loading():
+    # Flex-wrap moved tabs between rows while the HTML streamed in (layout shift on phones)
+    with open(os.path.join(PERIODIC, 'base_template.mustache'), encoding='utf-8') as f:
+        tpl = f.read()
+    mobile = tpl[tpl.index('@media (max-width: 767px)'):]
+    assert '.tabs { display: grid; grid-template-columns: 1fr 1fr;' in mobile
+    assert '.service-search { grid-column: 1 / -1;' in mobile
