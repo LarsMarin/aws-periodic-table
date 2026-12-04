@@ -129,6 +129,17 @@
       vertical-align: middle;
     }
     
+    /* Legend entries are filter buttons */
+    ul.LegendLabels button {
+      all: unset;
+      cursor: pointer;
+    }
+    ul.LegendLabels button[hidden] { display: none; }
+    ul.LegendLabels button:focus-visible { outline: 2px solid #f86b00; outline-offset: 2px; }
+    ul.LegendLabels button.dimmed { opacity: .35; }
+    ul.LegendLabels button[aria-pressed="true"] { text-decoration: underline; }
+    ul.LegendLabels button.legend-reset { color: #f86b00; }
+
     /* Category color classes for legend spans */
     {{#categories}}
     .legend-{{class}} { background: {{color}} !important; }
@@ -581,27 +592,76 @@
     // ESC Services list for filtering
     const ESC_SERVICES = {{{esc_services_json}}};
     
-    function toggleESCFilter() {
-      const toggle = document.getElementById('esc-filter-toggle');
-      const services = document.querySelectorAll('.Service');
-      const isActive = toggle.checked;
-      
-      if (isActive) {
-        services.forEach(service => {
-          const serviceName = service.getAttribute('data-service-name');
-          if (serviceName && !isESCService(serviceName)) {
-            service.style.opacity = '0.15';
-            service.style.pointerEvents = 'none';
-          }
-        });
-      } else {
-        services.forEach(service => {
-          service.style.opacity = '1';
-          service.style.pointerEvents = 'auto';
-        });
-      }
+    // Filters: legend categories + ESC toggle, shareable via #cat=A,B&esc=1
+    const selectedCats = new Set();
+    let carriedEsc = false;  // esc=1 passed through tabs without the toggle (ESC tab)
+    let carriedCats = [];    // categories this tab lacks (e.g. Programs on ESC), kept for the other tabs
+
+    function toggleESCFilter() { applyFilters(); }
+
+    function toggleCategory(cat) {
+      if (selectedCats.has(cat)) selectedCats.delete(cat); else selectedCats.add(cat);
+      applyFilters();
     }
-    
+
+    function resetCategories() {
+      selectedCats.clear();
+      carriedCats = [];
+      applyFilters();
+    }
+
+    // Single place that decides tile visibility, so neither filter undoes the other
+    function applyFilters() {
+      const toggle = document.getElementById('esc-filter-toggle');
+      const escOnly = !!(toggle && toggle.checked);
+      document.querySelectorAll('.Service').forEach(service => {
+        const name = service.getAttribute('data-service-name');
+        const catOk = selectedCats.size === 0 || selectedCats.has(service.dataset.cat);
+        const escOk = !escOnly || !name || isESCService(name);
+        const visible = catOk && escOk;
+        service.style.opacity = visible ? '' : '0.15';
+        service.style.pointerEvents = visible ? '' : 'none';
+      });
+      document.querySelectorAll('.LegendLabels button[data-cat]').forEach(btn => {
+        const on = selectedCats.has(btn.dataset.cat);
+        btn.setAttribute('aria-pressed', String(on));
+        btn.classList.toggle('dimmed', selectedCats.size > 0 && !on);
+      });
+      const reset = document.getElementById('legend-reset');
+      if (reset) reset.hidden = selectedCats.size === 0;
+      writeHash(toggle ? escOnly : carriedEsc);
+    }
+
+    function writeHash(escOnly) {
+      const parts = [];
+      const cats = [...selectedCats, ...carriedCats];
+      if (cats.length) parts.push('cat=' + cats.map(encodeURIComponent).join(','));
+      if (escOnly) parts.push('esc=1');
+      const hash = parts.length ? '#' + parts.join('&') : '';
+      if (hash !== location.hash) history.replaceState(null, '', location.pathname + location.search + hash);
+      // Carry the selection to the other tabs
+      document.querySelectorAll('.tabs a.tab').forEach(a => { a.hash = hash; });
+    }
+
+    // Fragment is untrusted: only values matching an existing legend entry are used
+    function readHash() {
+      const params = new URLSearchParams(location.hash.slice(1));
+      const known = new Set([...document.querySelectorAll('.LegendLabels button[data-cat]')].map(b => b.dataset.cat));
+      selectedCats.clear();
+      carriedCats = [];
+      (params.get('cat') || '').split(',').forEach(c => {
+        if (known.has(c)) selectedCats.add(c);
+        else if (/^[A-Za-z0-9-]{1,60}$/.test(c)) carriedCats.push(c);  // well-formed: pass on, never applied here
+      });
+      carriedEsc = params.get('esc') === '1';
+      const toggle = document.getElementById('esc-filter-toggle');
+      if (toggle) toggle.checked = carriedEsc;
+      applyFilters();
+    }
+
+    document.addEventListener('DOMContentLoaded', readHash);
+    window.addEventListener('hashchange', readHash);
+
     function normalizeESC(name) {
       return name.trim()
         .replace(/^(AWS|Amazon)\s+/, '')
@@ -734,13 +794,14 @@
         <div class="Legend">
           <ul class="LegendLabels">
             {{#categories}}
-            <li><span class="legend-{{class}}"></span>{{name}}</li>
+            <li><button type="button" data-cat="{{class}}" aria-pressed="false" onclick="toggleCategory(this.dataset.cat)"><span class="legend-{{class}}"></span>{{name}}</button></li>
             {{/categories}}
+            <li><button type="button" id="legend-reset" class="legend-reset" onclick="resetCategories()" hidden>Show all</button></li>
           </ul>
         </div>
         {{#categories}}
         {{#services}}
-        <div class="Service {{category}}{{#program}} Program{{/program}}" style="grid-column: {{column}}; grid-row: {{row}};" data-service-name="{{full_name}}">
+        <div class="Service {{category}}{{#program}} Program{{/program}}" data-cat="{{category}}" style="grid-column: {{column}}; grid-row: {{row}};" data-service-name="{{full_name}}">
           <a href="{{link}}" target="_blank" rel="noopener noreferrer">
             <div class="Prefix">{{prefix}}</div>
             <div class="Symbol {{category}}">{{symbol}}</div>

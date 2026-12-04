@@ -181,3 +181,11 @@ def test_rendered_link_is_escaped():
     tpl = open(os.path.join(os.path.dirname(__file__), '..', 'periodic', 'base_template.mustache')).read()
     assert '{{{link}}}' not in tpl and '{{link}}' in tpl
     assert pystache.render('<a href="{{link}}">', {'link': 'https://a/?x="y"&z'}) == '<a href="https://a/?x=&quot;y&quot;&amp;z">'
+
+
+def test_legend_is_filter_ui():
+    import os
+    tpl = open(os.path.join(os.path.dirname(__file__), '..', 'periodic', 'base_template.mustache')).read()
+    assert '<button type="button" data-cat="{{class}}" aria-pressed="false"' in tpl
+    assert 'data-cat="{{category}}"' in tpl  # tiles carry their category
+    assert 'onchange="toggleESCFilter()"' in tpl and 'function applyFilters()' in tpl
