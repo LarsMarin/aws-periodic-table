@@ -146,3 +146,13 @@ def test_footer_links_do_not_break_inside():
         tpl = f.read()
     block = tpl[tpl.index('.FooterContent a {'):]
     assert 'white-space: nowrap' in block[:block.index('}')]
+
+
+def test_credit_is_a_small_separate_line(html):
+    # No separator dangling at a line end; the credit is a quiet note, not a third main link
+    footer = html[html.index('class="FooterContent"'):]
+    credit = footer.index('Jerry Hargrove')
+    assert 'FooterSeparator' not in footer[footer.rindex('Datenschutz', 0, credit):credit]
+    assert '<div class="FooterCredit">' in footer
+    css = html[html.index('.FooterCredit {'):]
+    assert 'font-size: .75rem' in css[:css.index('}')]
