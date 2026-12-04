@@ -4,7 +4,7 @@ sys.path.append(os.path.join(os.path.dirname(__file__), 'lib'))
 
 import re, json, boto3, pystache, gzip, colorsys
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
 from requests import get
@@ -1096,7 +1096,24 @@ def compute_positions(periodic):
     return periodic
 
 # Lambda-Handler-Funktion für multi_source_periodic.py
+MAX_PAGE_AGE = timedelta(days=2)  # the check runs 30 h after the monthly run
+
+
+def check_freshness(client, bucket_name, page_key, now=None):
+    """Fail if the page was not rewritten recently: the monthly run did not happen or did not publish."""
+    modified = client.head_object(Bucket=bucket_name, Key=page_key)['LastModified']
+    age = (now or datetime.now(timezone.utc)) - modified
+    if age > MAX_PAGE_AGE:
+        raise RuntimeError(f"{page_key} was last updated {modified:%Y-%m-%d %H:%M} UTC ({age.days} days ago): "
+                           "the monthly run did not happen or did not publish")
+    print(f"Freshness check passed: {page_key} updated {modified:%Y-%m-%d %H:%M} UTC")
+
+
 def lambda_handler(event, context):
+    # The scheduled freshness check fails the invocation, so the error alarm mails
+    if (event or {}).get('check') == 'freshness':
+        check_freshness(s3, bucket, key)
+        return
     # Generiere die HTML für jede unterstützte Datenquelle
     html_files = {}
     

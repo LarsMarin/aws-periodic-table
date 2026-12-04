@@ -47,7 +47,7 @@ cp deploy.config.example deploy.config  # then edit with your values
 ./deploy.sh -n
 
 # View Lambda logs:
-aws logs tail /aws/lambda/<function-name> --region $REGION --follow
+aws logs tail /aws/lambda/<stack-name> --region $REGION --follow  # log group kept 90 days
 ```
 
 ### Environment Variables
@@ -128,7 +128,7 @@ Reserved symbols are maintained in `lambda_handler.py` `reserved_symbols` dictio
 - **Duplicates**: deduped per tab by `service_key` (no AWS/Amazon prefix, no trailing parenthetical); `match_key` also bridges abbreviations (EC2 = Elastic Compute Cloud). Directory API featured cards (`hp=fa`) and untagged cards lose the dedupe (`order_directory_items`)
 - **Prefixes**: `_KNOWN_PREFIXES` is learned from Directory API titles (directory runs first in `lambda_handler`) and wins over the prefix in a scraped title (the nav says "AWS EMR"). Unknown prefix stays empty, never a guessed "AWS"
 - **ESC links**: wrong links on docs.aws.eu are fixed in `_ESC_LINK_OVERRIDES`
-- **Failed runs**: the run fails (and the CloudWatch alarm mails, stack parameter `AlarmEmail` / `ALARM_EMAIL` in `deploy.config`) instead of publishing a degraded page when: the Directory API returns fewer than `MIN_DIRECTORY_ITEMS`, the scrape finds fewer than `MIN_SCRAPE_SERVICES`, the ESC catalog and its fallback are empty, an S3 upload fails (`publish_html` uploads and invalidates the rest first), the CloudFront invalidation fails, or the PWA assets fail to upload
+- **Failed runs**: the run fails (and the CloudWatch alarm mails, stack parameter `AlarmEmail` / `ALARM_EMAIL` in `deploy.config`) instead of publishing a degraded page when: the Directory API returns fewer than `MIN_DIRECTORY_ITEMS`, the scrape finds fewer than `MIN_SCRAPE_SERVICES`, the ESC catalog and its fallback are empty, an S3 upload fails (`publish_html` uploads and invalidates the rest first), the CloudFront invalidation fails, or the PWA assets fail to upload. A second schedule (`ProductScraperFreshnessCheck`, 2nd at 06:00 UTC, only with `AlarmEmail`) invokes the Lambda with `{"check": "freshness"}`; `check_freshness` fails if `index.html` is older than `MAX_PAGE_AGE` (2 days), so a run that never started also mails
 - **Offline fallbacks**: refresh `periodic/esc_services.json` and `periodic/docs_categories.json` with `python3 debug/update_fallbacks.py`
 - Tests: `python3 -m pytest tests`
 
@@ -158,7 +158,7 @@ The mustache templates receive these key variables:
 1. `deploy.sh` installs Python dependencies to `periodic/lib/`
 2. CloudFormation template (`infrastructure/template.yaml`) is packaged to S3
 3. Stack deploys Lambda function with execution role
-4. Lambda function runs monthly on the 1st at 00:00 UTC via CloudWatch Events (`cron(0 0 1 * ? *)`)
+4. Lambda function runs monthly on the 1st at 00:00 UTC via CloudWatch Events (`cron(0 0 1 * ? *)`); logs go to the stack's own log group `/aws/lambda/<stack-name>` (90 days retention)
 5. Generated HTML files are uploaded to S3 and compressed with Gzip
 6. CloudFront cache is invalidated by the Lambda itself on every run (also the monthly one) if the stack parameter `CloudFrontId` is set; `deploy.sh` passes `CLOUDFRONT_ID` and also invalidates. The role gets `cloudfront:CreateInvalidation` only for that distribution
 

@@ -342,7 +342,7 @@ fi
 
 echo "Additional commands:"
 echo "  - View logs:"
-echo "    aws logs tail /aws/lambda/$FUNCTION_NAME --region $REGION --follow"
+echo "    aws logs tail /aws/lambda/$STACK_NAME --region $REGION --follow"
 echo ""
 echo "  - Check S3 files:"
 echo "    aws s3 ls s3://$OUTPUT_BUCKET/"

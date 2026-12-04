@@ -64,6 +64,19 @@ Resources:
                   Action: cloudfront:CreateInvalidation
                   Resource: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontId}'
                 - !Ref AWS::NoValue
+              - !If
+                - HasAlarmEmail
+                - Effect: Allow  # freshness check reads the page's last-modified time
+                  Action: s3:GetObject
+                  Resource: !Sub 'arn:aws:s3:::${Bucket}/${Key}'
+                - !Ref AWS::NoValue
+
+  # Own log group: the one Lambda creates by itself keeps logs forever
+  ProductScraperLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}'
+      RetentionInDays: 90  # three monthly runs
 
   ProductScraper:
     Type: AWS::Serverless::Function
@@ -74,6 +87,8 @@ Resources:
       Timeout: 300  # link check of ~500 service pages
       MemorySize: 256  # peak was 114 of 128 MB
       Role: !GetAtt [ProductScraperRole, Arn]
+      LoggingConfig:
+        LogGroup: !Ref ProductScraperLogGroup
       Environment:
         Variables:
           bucket: !Ref Bucket
@@ -118,6 +133,29 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions:
         - !Ref ProductScraperAlarmTopic
+
+  # The error alarm cannot see a run that never started (rule disabled, permission lost):
+  # this check fails if the page was not rewritten by the monthly run
+  ProductScraperFreshnessCheck:
+    Type: AWS::Events::Rule
+    Condition: HasAlarmEmail
+    Properties:
+      Description: Check on the 2nd at 06:00 UTC that the monthly run published the page
+      ScheduleExpression: cron(0 6 2 * ? *)
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt [ProductScraper, Arn]
+          Id: FreshnessCheck
+          Input: '{"check": "freshness"}'
+
+  ProductScraperFreshnessCheckPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasAlarmEmail
+    Properties:
+      FunctionName: !Ref ProductScraper
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt [ProductScraperFreshnessCheck, Arn]
 
   ProductScraperInvokePermissions:
     Type: AWS::Lambda::Permission
