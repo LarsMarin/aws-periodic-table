@@ -13,7 +13,7 @@ Generate an HTML "Periodic Table of Amazon Web Services" by scraping service inf
 - **Category Filter**: Click legend entries to focus on categories, shareable via URL
 - **Programs & Offerings**: Programs (MAP, EBA, ...) shown separately with dashed tiles
 - **Social Media Cards**: OpenGraph and Twitter card support
-- **Base64 Embedded Images**: Self-contained HTML with no external image dependencies
+- **Self-contained HTML**: logo, favicon and font are embedded as base64; the page makes no third-party requests (no Google Fonts)
 - **CloudFront Distribution**: Optional CDN setup with custom domain support
 
 ## Filtering & Sharing
@@ -312,7 +312,7 @@ Programs and offerings (MAP, EBA, Buy with AWS, ...) are not services. They are 
 cd periodic
 python3 create_base64_images.py
 ```
-3. This updates `base64_images.py` with the new images
+3. This updates `base64_images.py` with the new images and the font from `periodic/fonts/` (the logo is resized to a 400 px WebP)
 
 ### Modifying Templates
 

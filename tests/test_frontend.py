@@ -1,0 +1,76 @@
+"""Frontend checks for the rendered page: standards mode, accessibility, no third-party requests, size."""
+import os
+import re
+
+import pystache
+import pytest
+
+PERIODIC = os.path.join(os.path.dirname(__file__), '..', 'periodic')
+
+
+def _luminance(hex_color):
+    channels = [int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    channels = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+
+def contrast(a, b):
+    high, low = sorted([_luminance(a), _luminance(b)], reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+@pytest.fixture(scope='module')
+def html():
+    import lambda_handler as L
+    from base64_images import LOGO_DATA_URI, FAVICON_DATA_URI, FONT_DATA_URI
+    with open(os.path.join(PERIODIC, 'base_template.mustache'), encoding='utf-8') as f:
+        template = f.read()
+    data = {
+        'title': 'Periodic Table of Amazon Web Services', 'grid_rows': 10,
+        'logo_data_uri': LOGO_DATA_URI, 'favicon_data_uri': FAVICON_DATA_URI, 'font_data_uri': FONT_DATA_URI,
+        'show_esc_filter': True, 'esc_services_json': '[]',
+        'categories': [{'name': 'Analytics', 'class': 'Analytics', 'color': L.colors[0],
+                        'services': [{'name': 'Athena', 'symbol': 'A', 'row': 1, 'column': 1,
+                                      'link': 'https://aws.amazon.com/athena/', 'category': 'Analytics'}]}],
+    }
+    return pystache.Renderer(search_dirs=[PERIODIC]).render(template, data)
+
+
+def test_page_renders_in_standards_mode(html):
+    assert html.lstrip().startswith('<!DOCTYPE html>')
+
+
+def test_no_requests_to_google_fonts(html):
+    # GDPR: loading fonts from Google sends every visitor's IP address to Google
+    assert 'fonts.googleapis.com' not in html and 'fonts.gstatic.com' not in html
+    assert re.search(r"@font-face\s*{[^}]*font-family:\s*'Yanone Kaffeesatz'[^}]*url\(data:font/woff2;base64,", html)
+    assert "font-src data:" in html  # CSP allows the embedded font
+
+
+def test_landmarks_and_heading(html):
+    assert '<main' in html
+    assert re.search(r'<h1[^>]*>\s*Periodic Table of Amazon Web Services', html)
+
+
+def test_esc_toggle_has_accessible_name(html):
+    toggle = re.search(r'<input[^>]*id="esc-filter-toggle"[^>]*>', html).group(0)
+    assert 'aria-label="' in toggle
+
+
+def test_logo_is_small():
+    from base64_images import LOGO_DATA_URI
+    assert LOGO_DATA_URI.startswith('data:image/webp;base64,')
+    assert len(LOGO_DATA_URI) < 40_000  # was 334 KB, three quarters of the page
+
+
+def test_category_colors_readable_on_black_tiles():
+    import lambda_handler as L
+    low = {c: round(contrast(c, '#000000'), 2) for c in L.colors if contrast(c, '#000000') < 4.5}
+    assert not low, f"symbol text below WCAG AA 4.5:1 on black: {low}"
+
+
+def test_orange_only_where_contrast_does_not_matter(html):
+    # #f86b00 has 2.96:1 on white; the accessible shade is used for text and for text backgrounds
+    assert contrast('#c15300', '#ffffff') >= 4.5
+    css_and_markup = html.replace('<meta name="theme-color" content="#f86b00">', '')
+    assert '#f86b00' not in css_and_markup.lower()

@@ -1,3 +1,4 @@
+<!DOCTYPE html>
 <html lang="en" xml:lang="en" xmlns= "https://www.w3.org/1999/xhtml">
 <head>
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -5,7 +6,7 @@
   <meta charset="utf-8">
   
   <!-- Security: Content Security Policy -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' fonts.googleapis.com; font-src fonts.gstatic.com; img-src 'self' https: data:; script-src 'unsafe-inline'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src data:; img-src 'self' https: data:; script-src 'unsafe-inline'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';">
   <meta http-equiv="X-Content-Type-Options" content="nosniff">
   <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
 
@@ -26,11 +27,6 @@
   {{#title}}<title>{{ title }}</title>{{/title}}
   {{#description}}<meta name="description" content="{{description}}"/>{{/description}}
   {{#website}}<link rel="canonical" href="{{website}}/"/>{{/website}}
-  <!-- Resource Hints for Performance and Security -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="dns-prefetch" href="https://fonts.googleapis.com">
-  <link rel="dns-prefetch" href="https://fonts.gstatic.com">
   
   <link rel="icon" type="image/png" href="{{{favicon_data_uri}}}">
   <link rel="shortcut icon" type="image/png" href="{{{favicon_data_uri}}}">
@@ -40,6 +36,14 @@
   {{ > twitter }}
 
   <style type="text/css">
+    /* Self-hosted (embedded): no request to Google Fonts, so no visitor IP goes to Google */
+    @font-face {
+      font-family: 'Yanone Kaffeesatz';
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url({{{font_data_uri}}}) format('woff2');
+    }
     body {
       font-family: 'Yanone Kaffeesatz';
       background-color: #ffffff;
@@ -48,7 +52,7 @@
     
     a {
       text-decoration: none;
-      color: #f86b00;
+      color: #c15300;
     }
     
     .Container {
@@ -68,7 +72,7 @@
     }
     
     .Header {
-      color: #f86b00;
+      color: #c15300;
       font-size: clamp(14px, 1.75vw, 28px);
       font-weight: bold;
       text-align: center;
@@ -78,6 +82,8 @@
       justify-content: center;
       gap: 20px;
     }
+
+    .Header h1 { font-size: inherit; font-weight: inherit; margin: 0; }
 
     .Header img {
         height: 8.5vw;
@@ -135,10 +141,10 @@
       cursor: pointer;
     }
     ul.LegendLabels button[hidden] { display: none; }
-    ul.LegendLabels button:focus-visible { outline: 2px solid #f86b00; outline-offset: 2px; }
+    ul.LegendLabels button:focus-visible { outline: 2px solid #c15300; outline-offset: 2px; }
     ul.LegendLabels button.dimmed { opacity: .35; }
     ul.LegendLabels button[aria-pressed="true"] { text-decoration: underline; }
-    ul.LegendLabels button.legend-reset { color: #f86b00; }
+    ul.LegendLabels button.legend-reset { color: #c15300; }
     .LegendBar { display: none; }
 
     /* Category color classes for legend spans */
@@ -229,7 +235,7 @@
     }
     
     .tab.active {
-      background-color: #f86b00;
+      background-color: #c15300;
       transform: translateY(0);
       box-shadow: 0 3px 6px rgba(248,107,0,0.4);
       position: relative;
@@ -246,7 +252,7 @@
       height: 0;
       border-left: 10px solid transparent;
       border-right: 10px solid transparent;
-      border-top: 12px solid #f86b00;
+      border-top: 12px solid #c15300;
     }
     
     {{#categories}}
@@ -256,7 +262,7 @@
     .Footer {
       margin-top: 40px;
       padding: 20px 0;
-      border-top: 2px solid #f86b00;
+      border-top: 2px solid #c15300;
       text-align: center;
     }
     
@@ -266,7 +272,7 @@
     }
     
     .FooterContent a {
-      color: #f86b00;
+      color: #c15300;
       text-decoration: none;
       font-weight: bold;
       transition: color 0.3s ease;
@@ -402,7 +408,7 @@
     }
     
     .global-regions-title {
-      color: #f86b00;
+      color: #c15300;
     }
     
     .esc-regions-title::before,
@@ -460,12 +466,12 @@
     }
     
     .esc-regions-subtitle.planned {
-      color: #f86b00;
+      color: #c15300;
     }
     
     .esc-regions-subtitle.planned::before {
       content: '⏱ ';
-      color: #f86b00;
+      color: #c15300;
     }
     
     .esc-regions-list {
@@ -573,8 +579,8 @@
       .LegendBar summary::before { content: "\25B8"; margin-right: 8px; }
       .LegendBar[open] summary::before { content: "\25BE"; }
       .LegendBar summary::-webkit-details-marker { display: none; }
-      .LegendBar summary:focus-visible { outline: 2px solid #f86b00; outline-offset: 2px; }
-      .LegendBar .legend-count { margin-left: 4px; color: #f86b00; font-weight: bold; }
+      .LegendBar summary:focus-visible { outline: 2px solid #c15300; outline-offset: 2px; }
+      .LegendBar .legend-count { margin-left: 4px; color: #c15300; font-weight: bold; }
       .LegendBar[open] ul.LegendChips { margin-top: 8px; }
       ul.LegendLabels.LegendChips {
         float: none; column-count: auto; -moz-column-count: auto; -webkit-column-count: auto;
@@ -587,7 +593,7 @@
       }
       ul.LegendLabels.LegendChips li span { width: 10px; height: 10px; margin-right: 6px; }
       ul.LegendLabels.LegendChips button[aria-pressed="true"] { border-color: #333; font-weight: bold; text-decoration: none; }
-      ul.LegendLabels.LegendChips button.legend-reset { border-color: #f86b00; }
+      ul.LegendLabels.LegendChips button.legend-reset { border-color: #c15300; }
       ul.LegendLabels.LegendChips button[hidden] { display: none; }
     }
 
@@ -614,7 +620,6 @@
       ul.LegendLabels li span { height: 8px; width: 8px; }
     }
   </style>
-  <link href='https://fonts.googleapis.com/css?family=Yanone+Kaffeesatz&display=swap' rel='stylesheet' type='text/css'>
   
   <!-- ESC Services for filtering -->
   <script>
@@ -733,13 +738,14 @@
           <img src="{{{logo_data_uri}}}" alt="TecRacer Logo" width="120" height="auto">
         </a>
         <div style="align-self: flex-start;">
-          <div>{{title}}</div>
+          <h1 class="Title">{{title}}</h1>
           {{#last_update}}<div style="font-size: 1.2vw; color: #666; font-weight: normal; margin-top: 5px;">Last Update: {{last_update}}</div>{{/last_update}}
           {{#esc_region}}<div style="font-size: 1.0vw; color: #0066cc; font-weight: bold; margin-top: 5px;">Region: {{esc_region}}</div>{{/esc_region}}
           {{#esc_note}}<div style="font-size: 0.9vw; color: #666; font-style: italic; margin-top: 3px;">{{esc_note}}</div>{{/esc_note}}
         </div>
       </div>
       
+      <main>
       <!-- Tab Navigation -->
       <div class="tabs">
       {{#data_sources}}
@@ -749,7 +755,7 @@
         <div class="esc-filter-container">
           <span class="esc-filter-label">Show ESC Only</span>
           <label class="toggle-switch">
-            <input type="checkbox" id="esc-filter-toggle" onchange="toggleESCFilter()">
+            <input type="checkbox" id="esc-filter-toggle" aria-label="Show ESC services only" onchange="toggleESCFilter()">
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -851,6 +857,7 @@
         {{/services}}
         {{/categories}}
       </div>
+      </main>
       <footer class="Footer">
         <div class="FooterContent">
           <a href="https://www.tecracer.com/impressum/" target="_blank">Impressum</a>

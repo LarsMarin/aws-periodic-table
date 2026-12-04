@@ -10,7 +10,7 @@ from bs4 import BeautifulSoup
 from requests import get
 
 # Import embedded images
-from base64_images import LOGO_DATA_URI, FAVICON_DATA_URI
+from base64_images import LOGO_DATA_URI, FAVICON_DATA_URI, FONT_DATA_URI
 
 # Optional: Wählen Sie Datenquelle und Verzeichnis-API-Größe über die Umgebung
 # Unterstützte Quellen: scrape, directory, esc (merged verhält sich derzeit wie directory)
@@ -216,12 +216,13 @@ def load_esc_services():
     return {e['name'] for e in load_esc_catalog()}
 
 # Default colors
-colors = ["#834187", "#878541", "#458741", "#874145",
-          "#c92d39", "#3ac92d", "#2d44c9", "#c9762d",
-          "#ef8d22", "#2c22ef", "#ef22e5", "#e5ef22",
-          "#fcc438", "#8d38fc", "#fc38a7", "#a7fc38",
-          "#7ab648", "#b6487a", "#b66548", "#48adb6",
-          "#3aa6dd", "#dd703a", "#ddc23a", "#a73add",
+# Symbol text sits on black tiles: every color needs at least 4.5:1 against #000 (WCAG AA).
+colors = ["#99639d", "#878541", "#458741", "#9f676a",
+          "#cf4651", "#3ac92d", "#5d6fd5", "#c9762d",
+          "#ef8d22", "#6962f4", "#ef22e5", "#e5ef22",
+          "#fcc438", "#9648fc", "#fc38a7", "#a7fc38",
+          "#7ab648", "#ba5382", "#b66548", "#48adb6",
+          "#3aa6dd", "#dd703a", "#ddc23a", "#ab44df",
           "#9a9a9a"]
 
 # Canonical categories, each with a fixed palette color so a category looks the same on every tab.
@@ -1170,6 +1171,7 @@ def lambda_handler(event, context):
             periodic_data['data_sources'] = sources_meta  # Tab-Informationen
             periodic_data['logo_data_uri'] = LOGO_DATA_URI  # Eingebettetes Logo
             periodic_data['favicon_data_uri'] = FAVICON_DATA_URI  # Eingebettetes Favicon
+            periodic_data['font_data_uri'] = FONT_DATA_URI  # Eingebettete Schrift (kein Google Fonts)
             periodic_data['last_update'] = datetime.now().strftime('%B %d, %Y')  # Aktuelles Datum
             
             # ESC Filter und Global Regions nur für Global-Tabs (scrape und directory)

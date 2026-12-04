@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-AWS Periodic Table generates an HTML "Periodic Table of Amazon Web Services" by scraping service information from AWS. The project creates a Lambda function that runs monthly to regenerate the table and upload it to an S3 bucket. All images are embedded as base64 to ensure self-contained HTML.
+AWS Periodic Table generates an HTML "Periodic Table of Amazon Web Services" by scraping service information from AWS. The project creates a Lambda function that runs monthly to regenerate the table and upload it to an S3 bucket. All images and the font are embedded as base64 to ensure self-contained HTML (no third-party requests, e.g. no Google Fonts).
 
 ## Commands
 
@@ -151,7 +151,7 @@ The mustache templates receive these key variables:
 - `show_esc_filter` — true for scrape/directory tabs (enables JS ESC highlight toggle)
 - `esc_services_json` — JSON array of ESC service names for client-side filtering
 - `global_regions` / `esc_regions` — region lists for the collapsible region panels
-- `logo_data_uri`, `favicon_data_uri` — base64 embedded images
+- `logo_data_uri`, `favicon_data_uri`, `font_data_uri` — base64 embedded logo (400 px WebP), favicon and Yanone Kaffeesatz font (`periodic/fonts/`)
 
 ### Deployment Flow
 
