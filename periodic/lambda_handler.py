@@ -5,7 +5,7 @@ sys.path.append(os.path.join(os.path.dirname(__file__), 'lib'))
 import re, json, boto3, pystache, gzip, colorsys
 import xml.etree.ElementTree as ET
 from datetime import datetime
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
 from requests import get
 
@@ -241,6 +241,20 @@ def new_category(cname):
     return {"name": cname, "services": [], "color": category_color(cname), "class": category_class(cname)}
 
 
+def safe_link(link):
+    """Links come from third-party pages: allow https only (no javascript:/data: URLs)."""
+    if link and urlparse(link).scheme == 'https':
+        return link
+    if link:
+        print(f"WARNING: dropped non-https link {link!r}")
+    return ''
+
+
+def script_json(value):
+    """JSON safe to embed in an inline <script> (no </script> or HTML breakout)."""
+    return json.dumps(value).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
+
+
 def make_service(full_name, desc, link, cclass, symbols):
     prefix, clean_name = parse_name(full_name)
     clean_name = _ESC_SHORT_NAMES.get(clean_name, clean_name)
@@ -250,7 +264,7 @@ def make_service(full_name, desc, link, cclass, symbols):
         'name': clean_name,
         'full_name': full_name,  # Original full name for ESC filtering
         'desc': desc,
-        'link': link or '',
+        'link': safe_link(link),
         'prefix': prefix,
         'symbol': symbol,
         'category': cclass,
@@ -929,7 +943,7 @@ def lambda_handler(event, context):
                 for alias_key, alias_target in _ESC_NAME_ALIASES.items():
                     if alias_target in norm_esc:
                         norm_esc.add(alias_key)
-                periodic_data['esc_services_json'] = json.dumps(sorted(norm_esc))
+                periodic_data['esc_services_json'] = script_json(sorted(norm_esc))
                 
                 # Global Regions für Global-Tabs mit technischen Namen
                 global_regions = [

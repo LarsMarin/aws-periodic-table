@@ -741,7 +741,7 @@
         {{#categories}}
         {{#services}}
         <div class="Service {{category}}{{#program}} Program{{/program}}" style="grid-column: {{column}}; grid-row: {{row}};" data-service-name="{{full_name}}">
-          <a href="{{{link}}}" target="_blank">
+          <a href="{{link}}" target="_blank" rel="noopener noreferrer">
             <div class="Prefix">{{prefix}}</div>
             <div class="Symbol {{category}}">{{symbol}}</div>
             <div class="Name {{#long}}SmallName{{/long}} {{#reallong}}ReallySmallName{{/reallong}}">{{name}}</div>

@@ -157,3 +157,27 @@ def test_add_programs_copies_only_new_programs_with_unique_symbols():
     all_syms = [s['symbol'] for c in directory['categories'] for s in c['services']]
     assert len(all_syms) == len(set(all_syms))
     assert directory['categories'][-1] is progs
+
+
+@pytest.mark.parametrize('link,expected', [
+    ('https://aws.amazon.com/s3/', 'https://aws.amazon.com/s3/'),
+    ('javascript:alert(1)', ''), ('data:text/html,x', ''), ('http://x', ''), ('', ''), (None, ''),
+])
+def test_safe_link_allows_https_only(link, expected):
+    from lambda_handler import safe_link
+    assert safe_link(link) == expected
+
+
+def test_script_json_cannot_close_script_tag():
+    import json
+    from lambda_handler import script_json
+    out = script_json(['</script><script>alert(1)</script>', 'A & B'])
+    assert '<' not in out and '>' not in out and '&' not in out
+    assert json.loads(out) == ['</script><script>alert(1)</script>', 'A & B']
+
+
+def test_rendered_link_is_escaped():
+    import os, pystache
+    tpl = open(os.path.join(os.path.dirname(__file__), '..', 'periodic', 'base_template.mustache')).read()
+    assert '{{{link}}}' not in tpl and '{{link}}' in tpl
+    assert pystache.render('<a href="{{link}}">', {'link': 'https://a/?x="y"&z'}) == '<a href="https://a/?x=&quot;y&quot;&amp;z">'
