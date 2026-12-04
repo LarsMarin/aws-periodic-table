@@ -112,3 +112,9 @@ def test_mobile_tab_bar_does_not_reflow_while_loading():
     mobile = tpl[tpl.index('@media (max-width: 767px)'):]
     assert '.tabs { display: grid; grid-template-columns: 1fr 1fr;' in mobile
     assert '.service-search { grid-column: 1 / -1;' in mobile
+
+
+def test_search_also_matches_tooltip_description(html):
+    # "kafka" should also find services whose tooltip mentions it, not only the name
+    js = html[html.index('function applyFilters'):html.index('function writeHash')]
+    assert ".title" in js

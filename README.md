@@ -18,7 +18,7 @@ Generate an HTML "Periodic Table of Amazon Web Services" by scraping service inf
 
 ## Filtering & Sharing
 
-- **Search**: the search field dims every tile whose name, full name or symbol does not contain the text (e.g. `kafka` finds MSK). Works on all tabs and together with the other filters.
+- **Search**: the search field dims every tile whose name, full name, symbol or tooltip description does not contain the text (e.g. `kafka` finds MSK, `sql` finds Athena). Works on all tabs and together with the other filters.
 - **Tooltips**: hovering a tile shows the full service name and its description.
 - **Category filter**: click a category in the legend to highlight it; click more to combine them. "Show all" resets. Tiles of other categories are dimmed, the grid never reflows.
 - **Show ESC Only** (Scrape and Directory tabs): highlights services available in the AWS European Sovereign Cloud. Works together with the category filter.

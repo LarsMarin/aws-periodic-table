@@ -670,8 +670,9 @@
         const name = service.getAttribute('data-service-name');
         const catOk = selectedCats.size === 0 || selectedCats.has(service.dataset.cat);
         const escOk = !escOnly || !name || isESCService(name);
-        // Matches full name ("Amazon Managed Streaming for Apache Kafka"), short name and symbol
-        const text = ((name || '') + ' ' + service.textContent).toLowerCase();
+        // Matches full name ("Amazon Managed Streaming for Apache Kafka"), short name, symbol and tooltip description
+        const link = service.querySelector('a');
+        const text = ((name || '') + ' ' + service.textContent + ' ' + (link ? link.title : '')).toLowerCase();
         const searchOk = !query || text.includes(query);
         const visible = catOk && escOk && searchOk;
         service.style.opacity = visible ? '' : '0.15';
