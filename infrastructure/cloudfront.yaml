@@ -72,8 +72,8 @@ Resources:
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # CachingOptimized
         HttpVersion: http2and3
 
-  # Standard logging v2. No client IP fields (c-ip, x-forwarded-for, c-port) and no cookies:
-  # the logs hold no personal data beyond the user agent
+  # Standard logging v2. Client IP (c-ip) is logged and covered by the privacy policy
+  # (server log files, 30 days); x-forwarded-for, c-port and cookies are left out
   AccessLogSource:
     Type: AWS::Logs::DeliverySource
     Condition: HasLogBucket
@@ -99,6 +99,7 @@ Resources:
       S3SuffixPath: '{DistributionId}/{yyyy}/{MM}/{dd}'
       RecordFields:
         - timestamp
+        - c-ip
         - x-edge-location
         - c-country
         - asn

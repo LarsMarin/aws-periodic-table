@@ -99,8 +99,8 @@ def test_only_cloudfront_log_delivery_may_write_the_log_bucket(resources):
     assert 'delivery-source' in str(allow[0]['Condition']['ArnLike']['aws:SourceArn'])
 
 
-def test_access_logs_store_no_ip_addresses(cf_resources):
+def test_access_logs_store_client_ip_but_nothing_more(cf_resources):
     fields = cf_resources['AccessLogDelivery']['Properties']['RecordFields']
-    assert not {'c-ip', 'x-forwarded-for', 'c-port', 'cs(Cookie)'} & set(fields)
-    assert {'timestamp', 'cs-uri-stem', 'sc-status', 'cs(Referer)', 'c-country'} <= set(fields)
+    assert not {'x-forwarded-for', 'c-port', 'cs(Cookie)'} & set(fields)
+    assert {'timestamp', 'c-ip', 'cs-uri-stem', 'sc-status', 'cs(Referer)', 'c-country'} <= set(fields)
     assert cf_resources['AccessLogSource']['Properties']['LogType'] == 'ACCESS_LOGS'
