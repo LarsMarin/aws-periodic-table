@@ -1,0 +1,61 @@
+"""Daily breakdown of the CloudFront access logs for the statistics page: aggregates only, no IPs."""
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'debug'))
+
+CHROME_MAC = ('Mozilla/5.0%20(Macintosh;%20Intel%20Mac%20OS%20X%2010_15_7)%20AppleWebKit/537.36'
+              '%20(KHTML,%20like%20Gecko)%20Chrome/131.0.0.0%20Safari/537.36')
+SAFARI_IPHONE = ('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15'
+                 ' (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1')
+
+
+def rec(**kw):
+    base = {'timestamp': '1796458336', 'c-ip': '192.0.2.10', 'c-country': 'DE', 'x-edge-location': 'FRA56-P1',
+            'cs-uri-stem': '/index.html', 'sc-status': '200', 'sc-bytes': '64000', 'cs(Referer)': '-',
+            'cs(User-Agent)': CHROME_MAC, 'x-edge-result-type': 'Hit', 'asn': '3320'}
+    base.update(kw)
+    return base
+
+
+def test_user_agent_is_split_into_browser_os_device():
+    import access_log_stats as S
+    assert S.client(CHROME_MAC) == ('Chrome', 'macOS', 'Desktop', False)
+    assert S.client(SAFARI_IPHONE) == ('Safari', 'iOS', 'Mobil', False)
+    assert S.client('Mozilla/5.0%20(compatible;%20Googlebot/2.1)')[3] is True
+    assert S.client('curl/8.7.1')[3] is True
+    assert S.client('-')[3] is True
+
+
+def test_breakdown_counts_people_only_without_ips():
+    import access_log_stats as S
+    rows = S.breakdown([
+        rec(),
+        rec(**{'c-ip': '198.51.100.7', 'c-country': 'US', 'x-edge-location': 'IAD89-C1',
+               'cs(Referer)': 'https://www.linkedin.com/feed/'}),
+        rec(**{'c-ip': '203.0.113.5', 'c-country': 'CN', 'cs-uri-stem': '/wp-login.php', 'sc-status': '404',
+               'cs(User-Agent)': 'python-requests/2.31'}),
+        rec(**{'cs-uri-stem': '/sw.js'}),
+    ])
+    get = {(r['dimension'], r['value']): r['requests'] for r in rows}
+    assert get[('country', 'DE')] == 2 and get[('country', 'US')] == 1 and ('country', 'CN') not in get
+    assert get[('edge', 'FRA')] == 2 and get[('edge', 'IAD')] == 1
+    assert get[('referrer', 'linkedin.com')] == 1 and get[('referrer', '(direkt)')] == 2
+    assert get[('page', '/index.html')] == 2  # only pages a person opens, not sw.js
+    assert get[('traffic', 'Bot')] == 1 and get[('traffic', 'Mensch')] == 3
+    assert get[('cache', 'Hit')] == 3
+    assert all(r['date'] == '2026-12-05' for r in rows)
+    assert '192.0.2.10' not in repr(rows)
+
+
+def test_client_that_scans_for_missing_paths_is_a_bot_even_with_a_browser_user_agent():
+    import access_log_stats as S
+    scanner = {'c-ip': '203.0.113.9', 'c-country': 'NL'}
+    rows = S.breakdown([
+        rec(**scanner),  # opens the page first, looks like a person
+        rec(**scanner, **{'cs-uri-stem': '/.env', 'sc-status': '403'}),
+        rec(**{'cs-uri-stem': '/favicon.ico', 'sc-status': '403'}),  # browsers ask for it by themselves
+    ])
+    get = {(r['dimension'], r['value']): r['requests'] for r in rows}
+    assert get[('traffic', 'Bot')] == 2 and get[('traffic', 'Mensch')] == 1
+    assert ('country', 'NL') not in get and get[('country', 'DE')] == 1
