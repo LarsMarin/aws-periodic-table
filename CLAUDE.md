@@ -170,7 +170,7 @@ The Lambda execution role (`infrastructure/template.yaml`) only grants S3 `PutOb
 - `${Bucket}/${Key}` (the main index.html)
 - `${Bucket}/index_*.html` (the per-source files)
 
-Adding new output file patterns requires updating the IAM policy in the CloudFormation template.
+Adding new output file patterns requires updating the IAM policy in the CloudFormation template and the WAF rule `OnlyServedPaths` in `infrastructure/cloudfront.yaml` (it blocks every other path with 403; test `test_waf_blocks_every_path_the_site_does_not_serve`).
 
 ### Output Structure
 

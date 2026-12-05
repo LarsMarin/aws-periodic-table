@@ -104,3 +104,23 @@ def test_access_logs_store_client_ip_but_nothing_more(cf_resources):
     assert not {'x-forwarded-for', 'c-port', 'cs(Cookie)'} & set(fields)
     assert {'timestamp', 'c-ip', 'cs-uri-stem', 'sc-status', 'cs(Referer)', 'c-country'} <= set(fields)
     assert cf_resources['AccessLogSource']['Properties']['LogType'] == 'ACCESS_LOGS'
+
+
+def test_waf_blocks_every_path_the_site_does_not_serve(cf_resources):
+    import re
+    acl = cf_resources['WebACL']['Properties']
+    assert acl['Scope'] == 'CLOUDFRONT' and 'Allow' in acl['DefaultAction']
+    rule = next(r for r in acl['Rules'] if r['Name'] == 'OnlyServedPaths')
+    assert 'Block' in rule['Action']
+    match = rule['Statement']['NotStatement']['Statement']['RegexMatchStatement']
+    assert 'UriPath' in match['FieldToMatch']
+    served = re.compile(match['RegexString'])
+    # every file the Lambda may write (IAM PutObject in template.yaml) must stay reachable
+    for path in ['/', '/index.html', '/index_directory.html', '/index_esc.html', '/index_scrape.html',
+                 '/manifest.json', '/sw.js', '/icon-192.png', '/icon-512.png']:
+        assert served.search(path), path
+    for path in ['/.env', '/.git/config', '/login', '/wp-login.php', '/index.php', '/api/auth/session',
+                 '/index.html/../.env', '/sw.js.bak']:
+        assert not served.search(path), path
+    dist = cf_resources['CloudFrontDistribution']['Properties']['DistributionConfig']
+    assert dist['WebACLId'] == 'WebACL.Arn'

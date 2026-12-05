@@ -71,6 +71,65 @@ Resources:
           Compress: true
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # CachingOptimized
         HttpVersion: http2and3
+        WebACLId: !GetAtt WebACL.Arn
+
+  # Bots scan for /.env, /login, /wp-login.php, ...: the site serves only the files the Lambda writes
+  # (IAM PutObject in template.yaml), so everything else is blocked at the edge. A new output file
+  # needs a new entry in OnlyServedPaths, or it answers 403.
+  WebACL:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Name: !Sub '${AWS::StackName}-acl'
+      Scope: CLOUDFRONT
+      DefaultAction:
+        Allow: {}
+      VisibilityConfig:
+        CloudWatchMetricsEnabled: true
+        MetricName: !Sub '${AWS::StackName}-acl'
+        SampledRequestsEnabled: false  # samples keep client IPs and headers; not needed
+      Rules:
+        - Name: AmazonIpReputation
+          Priority: 0
+          OverrideAction:
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesAmazonIpReputationList
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: AmazonIpReputation
+            SampledRequestsEnabled: false
+        - Name: KnownBadInputs
+          Priority: 1
+          OverrideAction:
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesKnownBadInputsRuleSet
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: KnownBadInputs
+            SampledRequestsEnabled: false
+        - Name: OnlyServedPaths
+          Priority: 2
+          Action:
+            Block: {}
+          Statement:
+            NotStatement:
+              Statement:
+                RegexMatchStatement:
+                  RegexString: '^/(index(_[a-z]+)?\.html|manifest\.json|sw\.js|icon-[0-9]+\.png)?$'
+                  FieldToMatch:
+                    UriPath: {}
+                  TextTransformations:
+                    - Priority: 0
+                      Type: NONE
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: OnlyServedPaths
+            SampledRequestsEnabled: false
 
   # Standard logging v2. Client IP (c-ip) is logged and covered by the privacy policy
   # (server log files, 30 days); x-forwarded-for, c-port and cookies are left out
