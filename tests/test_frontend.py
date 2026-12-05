@@ -127,7 +127,9 @@ def test_tile_animations_respect_reduced_motion(html):
     assert 'transition: opacity' in motion and 'animation: tile-in' in motion
     assert '@media (hover: hover)' in motion and '.Service:hover' in motion
     assert 'transition' not in html[html.index('.Service {'):html.index('.Service.Program')]  # only inside the media query
-    assert re.search(r'class="Service[^>]*style="[^"]*--col: 1;', html)  # wave delay per column
+    assert re.search(r'class="Service[^>]*style="[^"]*--col: 1; --row: 1;', html)  # diagonal wave delay
+    assert 'calc((var(--row, 0) + var(--col, 0)) * 14ms)' in motion
+    assert 'scale(.6)' in motion and 'scale(1.05)' in motion  # pop with a small overshoot
 
 
 def test_original_author_is_credited(html):

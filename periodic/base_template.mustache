@@ -164,15 +164,15 @@
     /* Programs & offerings are not services: dashed frame */
     .Service.Program { border-style: dashed; }
 
-    /* Tile animations: load-in wave by column, hover lift, filter fade. Only transform and
+    /* Tile animations: diagonal load-in wave (top left to bottom right), hover lift, filter fade. Only transform and
        opacity, so no layout shift; nothing moves for users who ask for reduced motion */
     @media (prefers-reduced-motion: no-preference) {
       .Service {
         transition: opacity .2s ease, transform .15s ease, box-shadow .15s ease;
-        animation: tile-in .35s ease-out backwards;
-        animation-delay: calc(var(--col, 0) * 15ms);
+        animation: tile-in .4s ease-out backwards;
+        animation-delay: calc((var(--row, 0) + var(--col, 0)) * 14ms);  /* under 1 s in total */
       }
-      @keyframes tile-in { from { opacity: 0; transform: translateY(8px); } }
+      @keyframes tile-in { from { opacity: 0; transform: scale(.6); } 70% { opacity: 1; transform: scale(1.05); } }
       @media (hover: hover) {
         /* currentColor is the category color */
         .Service:hover, .Service:focus-within { transform: translateY(-3px) scale(1.08); box-shadow: 0 6px 14px -4px currentColor; z-index: 1; }
@@ -894,7 +894,7 @@
         </div>
         {{#categories}}
         {{#services}}
-        <div class="Service {{category}}{{#program}} Program{{/program}}" data-cat="{{category}}" style="grid-column: {{column}}; grid-row: {{row}}; --col: {{column}};" data-service-name="{{full_name}}">
+        <div class="Service {{category}}{{#program}} Program{{/program}}" data-cat="{{category}}" style="grid-column: {{column}}; grid-row: {{row}}; --col: {{column}}; --row: {{row}};" data-service-name="{{full_name}}">
           <a href="{{link}}" target="_blank" rel="noopener noreferrer" title="{{full_name}}{{#desc}}: {{desc}}{{/desc}}">
             <div class="Prefix">{{prefix}}</div>
             <div class="Symbol {{category}}">{{symbol}}</div>
