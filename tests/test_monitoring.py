@@ -70,3 +70,37 @@ def test_freshness_check_scheduled_after_monthly_run(resources):
     assert any(r['Type'] == 'AWS::Lambda::Permission'
                and r['Properties']['SourceArn'] == ['ProductScraperFreshnessCheck', 'Arn']
                for r in resources.values())
+
+
+CF_TEMPLATE = os.path.join(os.path.dirname(__file__), '..', 'infrastructure', 'cloudfront.yaml')
+
+
+@pytest.fixture(scope='module')
+def cf_resources():
+    with open(CF_TEMPLATE, encoding='utf-8') as f:
+        return yaml.load(f, Loader=_CfnLoader)['Resources']
+
+
+def test_access_log_bucket_deletes_logs_after_30_days(resources):
+    bucket = resources['AccessLogBucket']
+    assert bucket['Condition'] == 'HasCloudFront'
+    props = bucket['Properties']
+    rule = props['LifecycleConfiguration']['Rules'][0]
+    assert rule['Status'] == 'Enabled' and rule['ExpirationInDays'] == 30
+    assert all(props['PublicAccessBlockConfiguration'].values())
+
+
+def test_only_cloudfront_log_delivery_may_write_the_log_bucket(resources):
+    allow = [s for s in resources['AccessLogBucketPolicy']['Properties']['PolicyDocument']['Statement']
+             if s['Effect'] == 'Allow']
+    assert len(allow) == 1
+    assert allow[0]['Principal'] == {'Service': 'delivery.logs.amazonaws.com'}
+    assert allow[0]['Action'] == 's3:PutObject'
+    assert 'delivery-source' in str(allow[0]['Condition']['ArnLike']['aws:SourceArn'])
+
+
+def test_access_logs_store_no_ip_addresses(cf_resources):
+    fields = cf_resources['AccessLogDelivery']['Properties']['RecordFields']
+    assert not {'c-ip', 'x-forwarded-for', 'c-port', 'cs(Cookie)'} & set(fields)
+    assert {'timestamp', 'cs-uri-stem', 'sc-status', 'cs(Referer)', 'c-country'} <= set(fields)
+    assert cf_resources['AccessLogSource']['Properties']['LogType'] == 'ACCESS_LOGS'

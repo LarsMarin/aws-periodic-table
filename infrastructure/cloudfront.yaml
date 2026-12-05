@@ -14,6 +14,13 @@ Parameters:
   ObjectKey:
     Type: String
     Default: index.html
+  LogBucketName:
+    Type: String
+    Default: ''
+    Description: S3 bucket for access logs (output AccessLogBucketName of the Lambda stack; empty = no logs)
+
+Conditions:
+  HasLogBucket: !Not [!Equals [!Ref LogBucketName, '']]
 
 Resources:
   Certificate:
@@ -64,6 +71,53 @@ Resources:
           Compress: true
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # CachingOptimized
         HttpVersion: http2and3
+
+  # Standard logging v2. No client IP fields (c-ip, x-forwarded-for, c-port) and no cookies:
+  # the logs hold no personal data beyond the user agent
+  AccessLogSource:
+    Type: AWS::Logs::DeliverySource
+    Condition: HasLogBucket
+    Properties:
+      Name: !Sub '${AWS::StackName}-access'
+      ResourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistribution}'
+      LogType: ACCESS_LOGS
+
+  AccessLogDestination:
+    Type: AWS::Logs::DeliveryDestination
+    Condition: HasLogBucket
+    Properties:
+      Name: !Sub '${AWS::StackName}-s3'
+      DestinationResourceArn: !Sub 'arn:aws:s3:::${LogBucketName}'
+      OutputFormat: json
+
+  AccessLogDelivery:
+    Type: AWS::Logs::Delivery
+    Condition: HasLogBucket
+    Properties:
+      DeliverySourceName: !Ref AccessLogSource
+      DeliveryDestinationArn: !GetAtt AccessLogDestination.Arn
+      S3SuffixPath: '{DistributionId}/{yyyy}/{MM}/{dd}'
+      RecordFields:
+        - timestamp
+        - x-edge-location
+        - c-country
+        - asn
+        - cs-method
+        - cs(Host)
+        - cs-uri-stem
+        - cs-uri-query
+        - sc-status
+        - sc-bytes
+        - sc-content-type
+        - cs(Referer)
+        - cs(User-Agent)
+        - cs-protocol
+        - cs-protocol-version
+        - x-edge-result-type
+        - x-edge-response-result-type
+        - x-edge-detailed-result-type
+        - time-taken
+        - time-to-first-byte
 
   BucketPolicy:
     Type: AWS::S3::BucketPolicy

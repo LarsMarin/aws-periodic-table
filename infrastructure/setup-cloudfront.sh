@@ -3,9 +3,10 @@
 HOSTED_ZONE_ID=$1
 BUCKET_NAME=$2
 OBJECT_KEY=${3:-index.html}
+LOG_BUCKET=${4:-}  # output AccessLogBucketName of the Lambda stack; empty = no access logs
 
 if [ -z "$HOSTED_ZONE_ID" ] || [ -z "$BUCKET_NAME" ]; then
-    echo "Usage: ./setup-cloudfront.sh <hosted-zone-id> <bucket-name> [object-key]"
+    echo "Usage: ./setup-cloudfront.sh <hosted-zone-id> <bucket-name> [object-key] [log-bucket]"
     exit 1
 fi
 
@@ -38,6 +39,7 @@ aws cloudformation deploy \
         HostedZoneId=$HOSTED_ZONE_ID \
         BucketName=$BUCKET_NAME \
         ObjectKey=$OBJECT_KEY \
+        LogBucketName=$LOG_BUCKET \
     --region us-east-1 \
     --capabilities CAPABILITY_IAM
 

@@ -161,6 +161,7 @@ The mustache templates receive these key variables:
 4. Lambda function runs monthly on the 1st at 00:00 UTC via CloudWatch Events (`cron(0 0 1 * ? *)`); logs go to the stack's own log group `/aws/lambda/<stack-name>` (90 days retention)
 5. Generated HTML files are uploaded to S3 and compressed with Gzip
 6. CloudFront cache is invalidated by the Lambda itself on every run (also the monthly one) if the stack parameter `CloudFrontId` is set; `deploy.sh` passes `CLOUDFRONT_ID` and also invalidates. The role gets `cloudfront:CreateInvalidation` only for that distribution
+7. CloudFront access logs (standard logging v2, JSON): the Lambda stack creates the bucket `<stack>-cloudfront-logs-<account>` in eu-central-1 (with `CloudFrontId`, 30-day lifecycle, output `AccessLogBucketName`); the `awsperiodictable-cloudfront` stack in us-east-1 (`infrastructure/cloudfront.yaml`, parameter `LogBucketName`) delivers to it. Deploy the Lambda stack first. `RecordFields` leave out `c-ip`, `x-forwarded-for`, `c-port` and cookies on purpose (GDPR): never add them back without asking. Objects land under `AWSLogs/<account>/CloudFront/<distribution>/yyyy/MM/dd/`
 
 ### IAM Constraints
 
