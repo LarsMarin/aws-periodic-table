@@ -4,6 +4,8 @@ Reads the JSON access logs from the log bucket and writes aggregates only (no IP
 date, dimension, value, requests. traffic (Bot/Mensch) counts every request; all other dimensions
 count people only: country, edge (CloudFront location, IATA code), referrer (domain), page (HTML pages),
 status, cache (x-edge-result-type), browser, os, device.
+visitors: Besucher = distinct people per day (IP + user agent), Besuche = their visits (a visit ends after
+VISIT_GAP without a request). IP + user agent is only held in memory to count, never written.
 Bot = bot user agent, or a client (IP) that got a 4xx for a path browsers never request by themselves
 (scans for /.env, /login, ...): the site serves only a handful of files, so people hardly ever see a 4xx.
 
@@ -23,6 +25,7 @@ TOP = 30  # values kept per date and dimension, the rest becomes "Andere"
 BOTS = re.compile(r'bot|crawl|spider|slurp|scan|curl|wget|python|go-http|java/|okhttp|httpclient|axios|node-fetch'
                   r'|headless|lighthouse|monitor|preview|facebookexternalhit|feed|^-$', re.I)
 PAGE = re.compile(r'^/$|\.html$')
+VISIT_GAP = 30 * 60
 BROWSER_AUTO = re.compile(r'^/(favicon\.ico|apple-touch-icon[\w-]*\.png)$')  # a 4xx here is no sign of a bot
 
 
@@ -61,7 +64,8 @@ def breakdown(records):
     records = list(records)
     scan = scanners(records)
     counts = Counter()
-    for r in records:
+    last_seen = {}
+    for r in sorted(records, key=lambda r: float(r['timestamp'])):
         day = datetime.fromtimestamp(int(float(r['timestamp'])), timezone.utc).date().isoformat()
         path = (r.get('cs-uri-stem') or '-')[:80]
         status = str(r.get('sc-status') or '-')
@@ -70,6 +74,12 @@ def breakdown(records):
         counts[(day, 'traffic', 'Bot' if bot else 'Mensch')] += 1
         if bot:
             continue
+        if r.get('c-ip'):
+            person = (day, r['c-ip'], r.get('cs(User-Agent)'))
+            t = float(r['timestamp'])
+            counts[(day, 'visitors', 'Besucher')] += person not in last_seen
+            counts[(day, 'visitors', 'Besuche')] += t - last_seen.get(person, -VISIT_GAP - 1) > VISIT_GAP
+            last_seen[person] = t
         dims = [('country', r.get('c-country') or '-'),
                 ('edge', (r.get('x-edge-location') or '-')[:3]),
                 ('referrer', referrer(r.get('cs(Referer)'))),

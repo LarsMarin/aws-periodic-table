@@ -59,3 +59,19 @@ def test_client_that_scans_for_missing_paths_is_a_bot_even_with_a_browser_user_a
     get = {(r['dimension'], r['value']): r['requests'] for r in rows}
     assert get[('traffic', 'Bot')] == 2 and get[('traffic', 'Mensch')] == 1
     assert ('country', 'NL') not in get and get[('country', 'DE')] == 1
+
+
+def test_visitors_are_distinct_people_and_a_visit_ends_after_30_minutes_without_requests():
+    import access_log_stats as S
+    t = 1796458336
+    rows = S.breakdown([
+        rec(timestamp=str(t)),
+        rec(timestamp=str(t + 60), **{'cs-uri-stem': '/sw.js'}),  # same visit
+        rec(timestamp=str(t + 60 + 31 * 60)),  # same person, new visit after a 30-minute pause
+        rec(timestamp=str(t), **{'cs(User-Agent)': SAFARI_IPHONE}),  # same IP, other device: other person
+        rec(timestamp=str(t), **{'c-ip': '203.0.113.5', 'cs(User-Agent)': 'python-requests/2.31'}),  # bot
+    ])
+    get = {(r['dimension'], r['value']): r['requests'] for r in rows}
+    assert get[('visitors', 'Besucher')] == 2
+    assert get[('visitors', 'Besuche')] == 3
+    assert '192.0.2.10' not in repr(rows)
