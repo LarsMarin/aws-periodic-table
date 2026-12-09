@@ -86,7 +86,8 @@ def breakdown(records):
                 ('status', status[:1] + 'xx' if status[:1].isdigit() else status),
                 ('cache', r.get('x-edge-result-type') or '-'),
                 ('browser', browser), ('os', system), ('device', device)]
-        if status in ('200', '304') and PAGE.search(path):
+        precache = (r.get('cs(Referer)') or '').endswith('/sw.js')  # service worker install, nobody looked
+        if status in ('200', '304') and PAGE.search(path) and not precache:
             dims.append(('page', path))
         for dim in dims:
             counts[(day, *dim)] += 1

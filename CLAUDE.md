@@ -200,7 +200,7 @@ The main template is `periodic/base_template.mustache`, which includes:
 ## Verifying Changes
 
 - `curl -s --compressed '<url>'`: S3 serves gzip, so without `--compressed` a grep on the live page finds nothing. Quote URLs that contain `?` (zsh glob)
-- The service worker (`sw.js`) loads pages network-first (`cache: 'no-cache'`, so every page view and tab switch reaches the access log) and serves its cache only offline; icons and `manifest.json` stay cache-first. A browser that still runs an older `sw.js` shows the old page once: test live with a new query string and a fresh browser context
+- The service worker (`sw.js`) loads pages network-first with the original request (a `fetch` init would reset the Referer to `sw.js`); pages are `max-age=0`, so every page view and tab switch reaches the access log, mostly as 304. Its install precache carries Referer `/sw.js` and `access_log_stats.py` does not count it as a page view and serves its cache only offline; icons and `manifest.json` stay cache-first. A browser that still runs an older `sw.js` shows the old page once: test live with a new query string and a fresh browser context
 - Lighthouse flags contrast under `#q=...`: the dimmed non-matching tiles are intentional; audit without a hash
 - Local Lighthouse reports 404 for `sw.js` and `manifest.json` (not generated locally): ignore that Best Practices failure
 - Lambda log: `aws logs tail /aws/lambda/<stack-name> --since 10m --format short | grep -E 'WARNING|unresolved|Removed|Traceback|REPORT'`

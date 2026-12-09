@@ -551,10 +551,11 @@ def generate_service_worker(cache_version):
         "  )).then(() => self.clients.claim())\n"
         "));\n"
         "\n"
-        "// pages network-first: fresh data, and every page view reaches the CloudFront access log\n"
+        "// pages network-first: fresh data, and every page view reaches the CloudFront access log.\n"
+        "// No fetch init: it would reset the Referer to sw.js. Pages are max-age=0, so the browser revalidates.\n"
         "self.addEventListener('fetch', e => e.respondWith(\n"
         "  e.request.mode === 'navigate'\n"
-        "    ? fetch(e.request, {cache: 'no-cache'}).catch(() => caches.match(e.request))\n"
+        "    ? fetch(e.request).catch(() => caches.match(e.request))\n"
         "    : caches.match(e.request).then(r => r || fetch(e.request))\n"
         "));\n"
     )
@@ -1311,7 +1312,7 @@ def publish_html(files, bucket_name):
             s3.put_object(
                 ContentType='text/html',
                 ContentEncoding='gzip',
-                CacheControl='public, max-age=300, s-maxage=3600',  # short TTL: fallback if invalidation fails
+                CacheControl='public, max-age=0, s-maxage=3600',  # browser revalidates every view (logged, mostly 304)
                 Body=compressed_html,
                 Bucket=bucket_name,
                 Key=filename)

@@ -75,3 +75,13 @@ def test_visitors_are_distinct_people_and_a_visit_ends_after_30_minutes_without_
     assert get[('visitors', 'Besucher')] == 2
     assert get[('visitors', 'Besuche')] == 3
     assert '192.0.2.10' not in repr(rows)
+
+
+def test_service_worker_precache_is_no_page_view():
+    import access_log_stats as S
+    rows = S.breakdown([
+        rec(),
+        rec(**{'cs-uri-stem': '/index_esc.html', 'cs(Referer)': 'https://www.awsperiodictable.com/sw.js'}),
+    ])
+    pages = {r['value']: r['requests'] for r in rows if r['dimension'] == 'page'}
+    assert pages == {'/index.html': 1}

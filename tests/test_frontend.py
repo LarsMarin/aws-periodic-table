@@ -167,7 +167,7 @@ const caches = {match: async () => new Response('cached')};
 let online = true;
 const fetched = [];
 const fetch = async (req, init) => {
-  fetched.push({url: req.url, cache: init && init.cache});
+  fetched.push({url: req.url, init: init !== undefined});
   if (!online) throw new TypeError('offline');
   return new Response('network');
 };
@@ -198,6 +198,18 @@ def test_service_worker_loads_pages_from_the_network_so_every_page_view_is_logge
     out = json.loads(subprocess.run(['node', '-e', SW_HARNESS, sw], capture_output=True, text=True,
                                     check=True).stdout)
     assert out['page'] == 'network'  # tab switch reaches CloudFront and lands in the access log
-    assert out['fetched'][0] == {'url': '/index_esc.html', 'cache': 'no-cache'}  # not served by the 5-minute HTTP cache
+    # the original request, no init: an init resets the Referer to sw.js and hides where the visitor came from
+    assert out['fetched'][0] == {'url': '/index_esc.html', 'init': False}
     assert out['asset'] == 'cached'  # icons and manifest stay cache-first
     assert out['offline'] == 'cached'  # offline still works
+
+
+def test_pages_are_revalidated_by_the_browser_on_every_view(monkeypatch):
+    from unittest.mock import MagicMock
+    import lambda_handler as L
+    s3 = MagicMock()
+    monkeypatch.setattr(L, 's3', s3)
+    monkeypatch.setattr(L, 'invalidate_cloudfront', MagicMock())
+    L.publish_html({'index.html': '<a>'}, 'bucket')
+    # max-age=0: every view asks CloudFront (mostly a 304) and lands in the access log
+    assert s3.put_object.call_args.kwargs['CacheControl'] == 'public, max-age=0, s-maxage=3600'
