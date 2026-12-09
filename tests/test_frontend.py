@@ -158,3 +158,46 @@ def test_credit_is_a_small_separate_line(html):
     assert '<div class="FooterCredit">' in footer
     css = html[html.index('.FooterCredit {'):]
     assert 'font-size: .75rem' in css[:css.index('}')]
+
+
+SW_HARNESS = r"""
+const handlers = {};
+const self = {addEventListener: (t, f) => { handlers[t] = f; }};
+const caches = {match: async () => new Response('cached')};
+let online = true;
+const fetched = [];
+const fetch = async (req, init) => {
+  fetched.push({url: req.url, cache: init && init.cache});
+  if (!online) throw new TypeError('offline');
+  return new Response('network');
+};
+eval(process.argv[1]);
+const run = async (url, mode) => {
+  let p;
+  handlers.fetch({request: {url, mode}, respondWith: r => { p = r; }});
+  return (await p).text();
+};
+(async () => {
+  const out = {};
+  out.page = await run('/index_esc.html', 'navigate');
+  out.asset = await run('/icon-192.png', 'no-cors');
+  online = false;
+  out.offline = await run('/index.html', 'navigate');
+  out.fetched = fetched;
+  console.log(JSON.stringify(out));
+})();
+"""
+
+
+@pytest.mark.skipif(not __import__('shutil').which('node'), reason='node not installed')
+def test_service_worker_loads_pages_from_the_network_so_every_page_view_is_logged():
+    import json
+    import subprocess
+    import lambda_handler as L
+    sw = L.generate_service_worker('2026-12-09')
+    out = json.loads(subprocess.run(['node', '-e', SW_HARNESS, sw], capture_output=True, text=True,
+                                    check=True).stdout)
+    assert out['page'] == 'network'  # tab switch reaches CloudFront and lands in the access log
+    assert out['fetched'][0] == {'url': '/index_esc.html', 'cache': 'no-cache'}  # not served by the 5-minute HTTP cache
+    assert out['asset'] == 'cached'  # icons and manifest stay cache-first
+    assert out['offline'] == 'cached'  # offline still works

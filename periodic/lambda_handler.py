@@ -551,8 +551,11 @@ def generate_service_worker(cache_version):
         "  )).then(() => self.clients.claim())\n"
         "));\n"
         "\n"
+        "// pages network-first: fresh data, and every page view reaches the CloudFront access log\n"
         "self.addEventListener('fetch', e => e.respondWith(\n"
-        "  caches.match(e.request).then(r => r || fetch(e.request))\n"
+        "  e.request.mode === 'navigate'\n"
+        "    ? fetch(e.request, {cache: 'no-cache'}).catch(() => caches.match(e.request))\n"
+        "    : caches.match(e.request).then(r => r || fetch(e.request))\n"
         "));\n"
     )
 
