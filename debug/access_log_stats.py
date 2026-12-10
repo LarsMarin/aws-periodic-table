@@ -5,7 +5,8 @@ date, dimension, value, requests. traffic (Bot/Mensch) counts every request; all
 count people only: country, edge (CloudFront location, IATA code), referrer (domain), page (HTML pages),
 status, cache (x-edge-result-type), browser, os, device.
 visitors: Besucher = distinct people per day (IP + user agent), Besuche = their visits (a visit ends after
-VISIT_GAP without a request). IP + user agent is only held in memory to count, never written.
+VISIT_GAP without a request). visitor_device / visitor_search: device of each person and the search engines
+people came from, each once per person and day. IP + user agent is only held in memory to count, never written.
 Bot = bot user agent, or a client (IP) that got a 4xx for a path browsers never request by themselves
 (scans for /.env, /login, ...): the site serves only a handful of files, so people hardly ever see a 4xx.
 
@@ -26,6 +27,8 @@ BOTS = re.compile(r'bot|crawl|spider|slurp|scan|curl|wget|python|go-http|java/|o
                   r'|headless|lighthouse|monitor|preview|facebookexternalhit|feed|^-$', re.I)
 PAGE = re.compile(r'^/$|\.html$')
 VISIT_GAP = 30 * 60
+SEARCH = re.compile(r'(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|baidu\.com|yahoo\.com|ecosia\.org'
+                    r'|qwant\.com|startpage\.com|search\.brave\.com|yandex\.[a-z]+)$')
 BROWSER_AUTO = re.compile(r'^/(favicon\.ico|apple-touch-icon[\w-]*\.png)$')  # a 4xx here is no sign of a bot
 
 
@@ -65,6 +68,7 @@ def breakdown(records):
     scan = scanners(records)
     counts = Counter()
     last_seen = {}
+    searched = set()
     for r in sorted(records, key=lambda r: float(r['timestamp'])):
         day = datetime.fromtimestamp(int(float(r['timestamp'])), timezone.utc).date().isoformat()
         path = (r.get('cs-uri-stem') or '-')[:80]
@@ -77,7 +81,13 @@ def breakdown(records):
         if r.get('c-ip'):
             person = (day, r['c-ip'], r.get('cs(User-Agent)'))
             t = float(r['timestamp'])
-            counts[(day, 'visitors', 'Besucher')] += person not in last_seen
+            if person not in last_seen:
+                counts[(day, 'visitors', 'Besucher')] += 1
+                counts[(day, 'visitor_device', device)] += 1
+            engine = referrer(r.get('cs(Referer)'))
+            if SEARCH.search(engine) and (person, engine) not in searched:
+                searched.add((person, engine))
+                counts[(day, 'visitor_search', engine)] += 1
             counts[(day, 'visitors', 'Besuche')] += t - last_seen.get(person, -VISIT_GAP - 1) > VISIT_GAP
             last_seen[person] = t
         dims = [('country', r.get('c-country') or '-'),

@@ -85,3 +85,21 @@ def test_service_worker_precache_is_no_page_view():
     ])
     pages = {r['value']: r['requests'] for r in rows if r['dimension'] == 'page'}
     assert pages == {'/index.html': 1}
+
+
+def test_device_and_search_engine_count_once_per_visitor_and_day():
+    import access_log_stats as S
+    t = 1796458336
+    google = 'https://www.google.de/'
+    rows = S.breakdown([
+        rec(timestamp=str(t), **{'cs(Referer)': google}),
+        rec(timestamp=str(t + 60), **{'cs(Referer)': google}),  # same person, counted once
+        rec(timestamp=str(t + 120), **{'cs(Referer)': 'https://www.awsperiodictable.com/'}),
+        rec(timestamp=str(t), **{'cs(User-Agent)': SAFARI_IPHONE}),
+        rec(timestamp=str(t + 60), **{'cs(User-Agent)': SAFARI_IPHONE, 'cs(Referer)': 'https://www.linkedin.com/'}),
+        rec(timestamp=str(t), **{'c-ip': '203.0.113.5', 'cs(User-Agent)': 'python-requests/2.31',
+                                 'cs(Referer)': google}),  # bot
+    ])
+    get = lambda dim: {r['value']: r['requests'] for r in rows if r['dimension'] == dim}
+    assert get('visitor_device') == {'Desktop': 1, 'Mobil': 1}
+    assert get('visitor_search') == {'google.de': 1}
