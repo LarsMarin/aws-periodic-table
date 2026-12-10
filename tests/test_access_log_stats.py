@@ -103,3 +103,19 @@ def test_device_and_search_engine_count_once_per_visitor_and_day():
     get = lambda dim: {r['value']: r['requests'] for r in rows if r['dimension'] == dim}
     assert get('visitor_device') == {'Desktop': 1, 'Mobil': 1}
     assert get('visitor_search') == {'google.de': 1}
+
+
+def test_a_visit_counts_the_referrer_of_its_first_page_view():
+    import access_log_stats as S
+    t = 1796458336
+    rows = S.breakdown([
+        # logs have whole seconds: an asset of the page can come first
+        rec(timestamp=str(t), **{'cs-uri-stem': '/manifest.json', 'cs(Referer)': 'https://www.awsperiodictable.com/'}),
+        rec(timestamp=str(t), **{'cs-uri-stem': '/', 'cs(Referer)': 'https://www.linkedin.com/'}),
+        rec(timestamp=str(t + 60), **{'cs(Referer)': 'https://www.awsperiodictable.com/'}),  # tab switch, same visit
+        rec(timestamp=str(t + 60 + 31 * 60)),  # new visit, typed in
+        rec(timestamp=str(t), **{'c-ip': '203.0.113.5', 'cs(User-Agent)': 'python-requests/2.31',
+                                 'cs(Referer)': 'https://www.google.com/'}),  # bot
+    ])
+    assert {r['value']: r['requests'] for r in rows if r['dimension'] == 'visit_referrer'} == {
+        'linkedin.com': 1, '(direkt)': 1}

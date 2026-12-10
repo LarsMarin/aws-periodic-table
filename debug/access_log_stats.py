@@ -6,7 +6,7 @@ count people only: country, edge (CloudFront location, IATA code), referrer (dom
 status, cache (x-edge-result-type), browser, os, device.
 visitors: Besucher = distinct people per day (IP + user agent), Besuche = their visits (a visit ends after
 VISIT_GAP without a request). visitor_device / visitor_search: device of each person and the search engines
-people came from, each once per person and day. IP + user agent is only held in memory to count, never written.
+people came from, each once per person and day. visit_referrer: referrer of the first page view of each visit. IP + user agent is only held in memory to count, never written.
 Bot = bot user agent, or a client (IP) that got a 4xx for a path browsers never request by themselves
 (scans for /.env, /login, ...): the site serves only a handful of files, so people hardly ever see a 4xx.
 
@@ -69,6 +69,7 @@ def breakdown(records):
     counts = Counter()
     last_seen = {}
     searched = set()
+    landing = set()  # people whose visit has no page view yet
     for r in sorted(records, key=lambda r: float(r['timestamp'])):
         day = datetime.fromtimestamp(int(float(r['timestamp'])), timezone.utc).date().isoformat()
         path = (r.get('cs-uri-stem') or '-')[:80]
@@ -88,7 +89,9 @@ def breakdown(records):
             if SEARCH.search(engine) and (person, engine) not in searched:
                 searched.add((person, engine))
                 counts[(day, 'visitor_search', engine)] += 1
-            counts[(day, 'visitors', 'Besuche')] += t - last_seen.get(person, -VISIT_GAP - 1) > VISIT_GAP
+            if t - last_seen.get(person, -VISIT_GAP - 1) > VISIT_GAP:
+                counts[(day, 'visitors', 'Besuche')] += 1
+                landing.add(person)
             last_seen[person] = t
         dims = [('country', r.get('c-country') or '-'),
                 ('edge', (r.get('x-edge-location') or '-')[:3]),
@@ -99,6 +102,9 @@ def breakdown(records):
         precache = (r.get('cs(Referer)') or '').endswith('/sw.js')  # service worker install, nobody looked
         if status in ('200', '304') and PAGE.search(path) and not precache:
             dims.append(('page', path))
+            if r.get('c-ip') and person in landing:
+                landing.discard(person)
+                dims.append(('visit_referrer', referrer(r.get('cs(Referer)'))))
         for dim in dims:
             counts[(day, *dim)] += 1
     by_group = {}
