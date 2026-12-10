@@ -33,6 +33,8 @@ def html():
                         'services': [{'name': 'Athena', 'symbol': 'A', 'row': 1, 'column': 1, 'full_name': 'Amazon Athena',
                                       'desc': 'Query data in S3 using SQL', 'prefix': 'Amazon',
                                       'link': 'https://aws.amazon.com/athena/', 'category': 'Analytics'}]}],
+        'data_sources': [{'filename': 'index.html', 'label': 'Directory', 'active': True},
+                         {'filename': 'index_esc.html', 'label': 'ESC', 'active': False}],
     }
     return pystache.Renderer(search_dirs=[PERIODIC]).render(template, data)
 
@@ -213,3 +215,9 @@ def test_pages_are_revalidated_by_the_browser_on_every_view(monkeypatch):
     L.publish_html({'index.html': '<a>'}, 'bucket')
     # max-age=0: every view asks CloudFront (mostly a 304) and lands in the access log
     assert s3.put_object.call_args.kwargs['CacheControl'] == 'public, max-age=0, s-maxage=3600'
+
+
+def test_tab_links_are_absolute_so_they_work_on_the_404_page(html):
+    # unknown paths like /a/b show index.html: a relative link would point to /a/index_esc.html
+    hrefs = re.findall(r'<a href="([^"]*)" class="tab', html)
+    assert hrefs == ['/index.html', '/index_esc.html']
