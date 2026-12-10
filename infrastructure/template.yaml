@@ -58,6 +58,18 @@ Resources:
                   - !Sub 'arn:aws:s3:::${Bucket}/manifest.json'
                   - !Sub 'arn:aws:s3:::${Bucket}/sw.js'
                   - !Sub 'arn:aws:s3:::${Bucket}/icon-*.png'
+                  - !Sub 'arn:aws:s3:::${Bucket}/history.html'
+                  - !Sub 'arn:aws:s3:::${Bucket}/history.json'
+              -
+                Effect: Allow  # service history: state of the last run
+                Action: s3:GetObject
+                Resource: !Sub 'arn:aws:s3:::${Bucket}/history.json'
+              -
+                # without it a missing history.json reads as AccessDenied, not NoSuchKey (first run). No s3:prefix
+                # condition: GetObject's implicit ListBucket check carries no prefix, so it would never match
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub 'arn:aws:s3:::${Bucket}'
               -
                 Effect: Allow  # public AWS parameters: region codes and names for the region panel
                 Action:

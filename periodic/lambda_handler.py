@@ -11,6 +11,8 @@ from requests import get
 
 # Import embedded images
 from base64_images import LOGO_DATA_URI, FAVICON_DATA_URI, FONT_DATA_URI
+from botocore.exceptions import ClientError
+import history
 
 # Optional: Wählen Sie Datenquelle und Verzeichnis-API-Größe über die Umgebung
 # Unterstützte Quellen: scrape, directory, esc (merged verhält sich derzeit wie directory)
@@ -925,16 +927,19 @@ def resolve_links(urls, fetch=None):
 def prune_services(periodic, resolved):
     """Remove services whose page is gone (404/410, or redirect to the aws.amazon.com home page) or
     redirects to another tile's page (merged/renamed). Moved pages get their new link.
-    Unknown results (network errors, 403, 5xx) never remove anything."""
+    Unknown results (network errors, 403, 5xx) never remove anything.
+    Returns the removed services by match_key: {'reason', 'successor', 'successor_link'} (successor: the tile
+    the page redirects to); {} if nothing or too much would go."""
     services = [s for c in periodic['categories'] for s in c['services']]
     pages = {_page(s['link']) for s in services}
+    tile_of_page = {_page(s['link']): s for s in services if s['link']}
     # Before the loop: it rewrites moved links to URLs that were never checked
     unresolved = [s for s in services if s['link'] and resolved.get(s['link'], (None,))[0] is None]
     if unresolved:
         print(f"WARNING: link check could not resolve {len(unresolved)} of {len(services)} links")
         for s in unresolved:
             print(f"  unresolved {s.get('full_name') or s['name']} {s['link']}: {resolved.get(s['link'], (None, 'not checked'))[1]}")
-    drop = {}
+    drop, successor = {}, {}
     for s in services:
         status, final = resolved.get(s['link'], (None, None))
         if status in (404, 410):
@@ -945,18 +950,27 @@ def prune_services(periodic, resolved):
                 drop[id(s)] = f"product page redirects to the generic page {final}"
             elif _page(final) in pages:
                 drop[id(s)] = f"redirects to another tile's page {final}"
+                successor[id(s)] = tile_of_page.get(_page(final))
             elif target.netloc == urlparse(s['link']).netloc:  # never adopt a link to another site
                 s['link'] = final
                 pages.add(_page(final))  # a second tile moving to the same page is a duplicate
+                tile_of_page[_page(final)] = s
     if len(drop) > MAX_PRUNE_SHARE * len(services):
         print(f"WARNING: link check would remove {len(drop)} of {len(services)} services - skipped")
-        return
+        return {}
+    removed = {}
     for s in services:
         if id(s) in drop:
             print(f"Removed {s['full_name']}: {drop[id(s)]}")
+            to = successor.get(id(s))
+            to = None if to is None or id(to) in drop else to  # never name a successor that is gone too
+            removed[match_key(s['full_name'])] = {
+                'reason': f"page redirects to {to['full_name']}" if to else drop[id(s)],
+                'successor': to['full_name'] if to else None, 'successor_link': to['link'] if to else None}
     for c in periodic['categories']:
         c['services'] = [s for s in c['services'] if id(s) not in drop]
     periodic['categories'] = [c for c in periodic['categories'] if c['services']]
+    return removed
 
 
 # Wrong links on docs.aws.eu (service_key -> path on docs.aws.eu)
@@ -1193,8 +1207,8 @@ def lambda_handler(event, context):
         apply_categories(tab, cat_map)
     resolved = resolve_links(sorted({s['link'] for t in tabs for c in t['categories'] for s in c['services']
                                      if s['link']}))
-    for tab in tabs:
-        prune_services(tab, resolved)
+    removals = {name: prune_services(tab, resolved) for name, tab in
+                (('global', dir_data), ('scrape', scrape_data), ('esc', esc_data))}
     print(f"ESC data generated with {len(esc_data.get('categories', []))} categories")
     
     # Erstelle die Tab-Navigation für ALLE Quellen VOR der Schleife
@@ -1290,15 +1304,87 @@ def lambda_handler(event, context):
     default_file = f"{key_prefix}_{DEFAULT_SOURCE}.html"
     if default_file in html_files:
         html_files[key] = html_files[default_file]
+    history_tiles = {'global': tab_entries(dir_data), 'esc': tab_entries(esc_data)}
     if bucket:
         publish_html(html_files, bucket)
+        record_history(bucket, history_tiles, removals)
         if pwa_error:  # a stale sw.js keeps serving old cached pages
             raise RuntimeError(f"PWA asset upload failed: {pwa_error}")
     else:
+        state = update_history(None, history_tiles, removals)
+        html_files[HISTORY_PAGE] = render_history(history.history_rows(state['entries'], load_history_notes(),
+                                                                       match_key), state['since'])
         for filename, html_content in html_files.items():
             with open(filename, 'w', encoding='utf-8') as f:
                 f.write(html_content)
             print(f"Datei {filename} wurde lokal gespeichert")
+
+
+HISTORY_STATE, HISTORY_PAGE = 'history.json', 'history.html'
+PAGE_CACHE_CONTROL = 'public, max-age=0, s-maxage=3600'  # browser revalidates every view (logged, mostly 304)
+
+
+def update_history(state, tiles, removals):
+    return history.update_history(state, tiles, removals, datetime.now(timezone.utc).date().isoformat(),
+                                  key=match_key, page=_page, max_share=MAX_PRUNE_SHARE, curated=is_non_service)
+
+
+def load_history_notes():
+    with open(os.path.join(os.path.dirname(__file__), 'history_notes.json'), encoding='utf-8') as f:
+        return json.load(f)
+
+
+def load_history(client, bucket_name):
+    """State of the last run, None if there is none yet. Any other error raises: AccessDenied must never
+    start a new baseline over an existing history."""
+    try:
+        return json.loads(client.get_object(Bucket=bucket_name, Key=HISTORY_STATE)['Body'].read())
+    except ClientError as e:
+        if e.response.get('Error', {}).get('Code') == 'NoSuchKey':
+            return None
+        raise
+
+
+def render_history(rows, since):
+    months = []
+    for r in rows:
+        r = dict(r, date_label=f"{history.MONTHS[int(r['date'][5:7]) - 1][:3]} {int(r['date'][8:10])}")
+        if not months or months[-1]['month'] != r['month']:
+            months.append({'month': r['month'], 'rows': []})
+        months[-1]['rows'].append(r)
+    with open(os.path.join(os.path.dirname(__file__), 'history.mustache'), encoding='utf-8') as f:
+        template = f.read()
+    since_label = f"{history.MONTHS[int(since[5:7]) - 1]} {int(since[8:10])}, {since[:4]}"
+    return pystache.render(template, {'months': months, 'since': since_label, 'logo_data_uri': LOGO_DATA_URI,
+                                      'favicon_data_uri': FAVICON_DATA_URI, 'font_data_uri': FONT_DATA_URI})
+
+
+def publish_history(client, bucket_name, html, state):
+    """Upload history.html, then history.json: the state never runs ahead of the published page.
+    The history never fails the run."""
+    try:
+        client.put_object(Bucket=bucket_name, Key=HISTORY_PAGE, Body=gzip.compress(html.encode('utf-8'), 9),
+                          ContentType='text/html', ContentEncoding='gzip', CacheControl=PAGE_CACHE_CONTROL)
+        invalidate_cloudfront([HISTORY_PAGE])
+        client.put_object(Bucket=bucket_name, Key=HISTORY_STATE, Body=json.dumps(state).encode('utf-8'),
+                          ContentType='application/json', CacheControl='no-store')
+        return True
+    except Exception as e:
+        print(f"WARNING: history upload failed: {e}")
+        return False
+
+
+def record_history(bucket_name, tiles, removals):
+    """The history never fails the run: the tab pages are already published."""
+    try:
+        state = update_history(load_history(s3, bucket_name), tiles, removals)
+        rows = history.history_rows(state['entries'], load_history_notes(), match_key)
+        html = render_history(rows, state['since'])
+    except Exception as e:
+        print(f"WARNING: history unavailable: {e!r}")
+        return
+    if publish_history(s3, bucket_name, html, state):
+        print(f"History: {len(state['entries'])} changes, {len(rows)} rows on {HISTORY_PAGE}")
 
 
 def publish_html(files, bucket_name):
@@ -1312,7 +1398,7 @@ def publish_html(files, bucket_name):
             s3.put_object(
                 ContentType='text/html',
                 ContentEncoding='gzip',
-                CacheControl='public, max-age=0, s-maxage=3600',  # browser revalidates every view (logged, mostly 304)
+                CacheControl=PAGE_CACHE_CONTROL,
                 Body=compressed_html,
                 Bucket=bucket_name,
                 Key=filename)

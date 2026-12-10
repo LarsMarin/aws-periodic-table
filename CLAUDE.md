@@ -125,6 +125,7 @@ Reserved symbols are maintained in `lambda_handler.py` `reserved_symbols` dictio
 - **Discontinued services**: listed in `DISCONTINUED` (with evidence) and skipped in all sources
 - **Link check**: every run resolves all tile links (`resolve_links`) and `prune_services` removes tiles whose page is gone (404/410, redirect to the aws.amazon.com home page) or redirects to another tile's page (merged or renamed). Moved pages get their new link. Network errors, 403 and 5xx remove nothing; if more than `MAX_PRUNE_SHARE` (15%) of a tab would go, nothing is removed. Removals are logged as `Removed <name>: <reason>`; links that could not be resolved as `unresolved <name> <url>: <error>` (counted before moved links are rewritten, as the new URL was never checked)
 - **Renamed services**: `_RENAMED` maps the old name to the current one (DevOps Agent -> AWS Ops Agent)
+- **Service history** (`history.html`, `periodic/history.py`): each run diffs the Directory and ESC tabs against `history.json` in the website bucket. New tiles and tiles the link check removed (with the tile their page redirects to as successor) count at once; a tile that is only missing counts as removed in a run at least `CONFIRM_DAYS` (7) later, and a removed tile that comes back counts as new only then (retries and deploys run the Lambda the same day). Tiles our own lists filter out (`is_non_service`) leave no entry. More removals than `MAX_PRUNE_SHARE` on a tab: `WARNING: history change too large`, nothing recorded; still so 7 days later, it becomes the new baseline. History errors log `WARNING: history ...` and never fail the run. Curated status/successor/evidence per service: `periodic/history_notes.json` (evidence required)
 - **Duplicates**: deduped per tab by `service_key` (no AWS/Amazon prefix, no trailing parenthetical); `match_key` also bridges abbreviations (EC2 = Elastic Compute Cloud). Directory API featured cards (`hp=fa`) and untagged cards lose the dedupe (`order_directory_items`)
 - **Prefixes**: `_KNOWN_PREFIXES` is learned from Directory API titles (directory runs first in `lambda_handler`) and wins over the prefix in a scraped title (the nav says "AWS EMR"). Unknown prefix stays empty, never a guessed "AWS"
 - **ESC links**: wrong links on docs.aws.eu are fixed in `_ESC_LINK_OVERRIDES`
@@ -165,12 +166,12 @@ The mustache templates receive these key variables:
 
 ### IAM Constraints
 
-The Lambda execution role (`infrastructure/template.yaml`) only grants S3 `PutObject` to the files below plus `manifest.json`, `sw.js`, `icon-*.png`, `GetObject` on `${Bucket}/${Key}` (freshness check, only with `AlarmEmail`), and `ssm:GetParametersByPath`/`GetParameters` on the public region parameters:
+The Lambda execution role (`infrastructure/template.yaml`) only grants S3 `PutObject` to the files below plus `manifest.json`, `sw.js`, `icon-*.png`, `history.html`, `history.json`, `GetObject` on `${Bucket}/${Key}` (freshness check, only with `AlarmEmail`) and on `history.json`, `ListBucket` on the website bucket (a missing `history.json` reads as NoSuchKey, not AccessDenied; a `s3:prefix` condition would never match GetObject), and `ssm:GetParametersByPath`/`GetParameters` on the public region parameters:
 
 - `${Bucket}/${Key}` (the main index.html)
 - `${Bucket}/index_*.html` (the per-source files)
 
-Adding new output file patterns requires updating the IAM policy in the CloudFormation template and the WAF rule `OnlyServedPaths` in `infrastructure/cloudfront.yaml` (it blocks every other path with 403; test `test_waf_blocks_every_path_the_site_does_not_serve`). `CustomErrorResponses` turn every 403/404 into `index.html` with status 404 (no soft 404, scanners stay 4xx in the access log statistics).
+Adding new output file patterns requires updating the IAM policy in the CloudFormation template and the WAF rule `OnlyServedPaths` in `infrastructure/cloudfront.yaml` (it blocks every other path with 403, also the Lambda state `history.json`; test `test_waf_blocks_every_path_the_site_does_not_serve`). `CustomErrorResponses` turn every 403/404 into `index.html` with status 404 (no soft 404, scanners stay 4xx in the access log statistics).
 
 ### Output Structure
 

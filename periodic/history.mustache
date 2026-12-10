@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src data:; img-src 'self' https: data:; script-src 'unsafe-inline'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';">
+  <meta http-equiv="X-Content-Type-Options" content="nosniff">
+  <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#f86b00">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="icon" type="image/png" href="{{{favicon_data_uri}}}">
+  <title>What changed - Periodic Table of Amazon Web Services</title>
+  <meta name="description" content="New, removed and renamed AWS services on the Periodic Table of Amazon Web Services, with successor and source.">
+  <style>
+    @font-face {
+      font-family: 'Yanone Kaffeesatz';
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url({{{font_data_uri}}}) format('woff2');
+    }
+    body { font-family: 'Yanone Kaffeesatz'; background: #fff; color: #333; margin: 0; font-size: 1.15rem; }
+    a { color: #c15300; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .Wrap { width: min(900px, 92%); margin: auto; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0; flex-wrap: wrap; }
+    header img { width: 300px; max-width: 60vw; height: auto; }
+    h1 { color: #c15300; font-size: 2.2rem; margin: 0 0 4px; }
+    h2 { color: #333; font-size: 1.4rem; margin: 28px 0 8px; border-bottom: 2px solid #c15300; }
+    .Intro { color: #555; margin: 0 0 16px; }
+    .Filters button { font: inherit; border: 2px solid #c15300; background: #fff; color: #c15300; border-radius: 4px; padding: 2px 12px; cursor: pointer; }
+    .Filters button[aria-pressed="true"] { background: #c15300; color: #fff; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { display: grid; grid-template-columns: 5.5em 4.5em 1fr; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid #eee; }
+    li .What { grid-column: 3; color: #555; }
+    .Date { color: #666; }
+    .Tab { font-size: .9rem; color: #fff; background: #232f3e; border-radius: 3px; text-align: center; align-self: start; }
+    .Service { font-weight: bold; }
+    .Change { font-weight: bold; }
+    .Change.new { color: #1d7a35; }
+    .Change.removed { color: #b3261e; }
+    .Change.renamed { color: #3f51b5; }
+    footer { margin: 40px 0 20px; padding-top: 16px; border-top: 2px solid #c15300; text-align: center; color: #666; }
+    @media (max-width: 600px) { li { grid-template-columns: 4.5em 1fr; } li .Tab { grid-column: 1; } li .Service, li .What { grid-column: 2; } }
+  </style>
+</head>
+<body>
+  <div class="Wrap">
+    <header>
+      <a href="/"><img src="{{{logo_data_uri}}}" alt="tecRacer" width="600" height="136"></a>
+      <a href="/">&larr; Back to the table</a>
+    </header>
+    <main>
+      <h1>What changed</h1>
+      <p class="Intro">New, removed and renamed services on the Global (Directory) and European Sovereign Cloud tabs. Changes are recorded from {{since}}; a service that is only missing from its source counts as removed only if it is still missing a week or more later.</p>
+      <div class="Filters" role="group" aria-label="Filter changes">
+        <button type="button" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" data-filter="new" aria-pressed="false">New</button>
+        <button type="button" data-filter="removed" aria-pressed="false">Removed</button>
+        <button type="button" data-filter="renamed" aria-pressed="false">Renamed</button>
+      </div>
+      {{#months}}
+      <section data-month>
+        <h2>{{month}}</h2>
+        <ul>
+          {{#rows}}
+          <li data-change="{{change}}">
+            <span class="Date">{{date_label}}</span>
+            <span class="Tab">{{tab_label}}</span>
+            <span><span class="Service">{{service}}</span>{{#old_name}} (formerly {{old_name}}){{/old_name}}</span>
+            <span class="What"><span class="Change {{change}}">{{change_label}}</span>{{#status}}: {{status}}{{/status}}{{^status}}{{#reason}}: {{reason}}{{/reason}}{{/status}}{{#successor}} &rarr; {{#successor_link}}<a href="{{successor_link}}" rel="noopener">{{successor}}</a>{{/successor_link}}{{^successor_link}}{{successor}}{{/successor_link}}{{/successor}}{{#evidence}} &middot; <a href="{{evidence}}" rel="noopener">Source</a>{{/evidence}}</span>
+          </li>
+          {{/rows}}
+        </ul>
+      </section>
+      {{/months}}
+      {{^months}}<p>No changes yet.</p>{{/months}}
+    </main>
+    <footer>
+      <a href="https://www.tecracer.com/impressum/" target="_blank">Impressum</a> |
+      <a href="https://www.tecracer.com/datenschutz/" target="_blank">Datenschutz</a>
+    </footer>
+  </div>
+  <script>
+    document.querySelectorAll('.Filters button').forEach(b => b.addEventListener('click', () => {
+      const f = b.dataset.filter;
+      document.querySelectorAll('.Filters button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      document.querySelectorAll('li[data-change]').forEach(li => { li.hidden = f !== 'all' && li.dataset.change !== f; });
+      document.querySelectorAll('section[data-month]').forEach(s => { s.hidden = !s.querySelector('li:not([hidden])'); });
+    }));
+  </script>
+</body>
+</html>

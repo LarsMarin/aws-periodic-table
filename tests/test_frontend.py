@@ -221,3 +221,7 @@ def test_tab_links_are_absolute_so_they_work_on_the_404_page(html):
     # unknown paths like /a/b show index.html: a relative link would point to /a/index_esc.html
     hrefs = re.findall(r'<a href="([^"]*)" class="tab', html)
     assert hrefs == ['/index.html', '/index_esc.html']
+
+
+def test_tab_pages_link_to_the_history(html):
+    assert 'href="/history.html"' in html

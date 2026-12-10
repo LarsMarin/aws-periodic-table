@@ -129,7 +129,7 @@ Resources:
             NotStatement:
               Statement:
                 RegexMatchStatement:
-                  RegexString: '^/(index(_[a-z]+)?\.html|manifest\.json|sw\.js|icon-[0-9]+\.png)?$'
+                  RegexString: '^/(index(_[a-z]+)?\.html|history\.html|manifest\.json|sw\.js|icon-[0-9]+\.png)?$'
                   FieldToMatch:
                     UriPath: {}
                   TextTransformations:

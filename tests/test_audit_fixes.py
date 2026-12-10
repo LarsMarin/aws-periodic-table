@@ -326,3 +326,35 @@ def test_resolve_links_retries_failed_links_once():
         return R()
     assert resolve_links(['https://a/'], fetch) == {'https://a/': (200, 'https://a/')}
     assert calls['https://a/'] == 2
+
+
+def test_prune_reports_removed_services_with_successor():
+    from lambda_handler import prune_services, match_key
+    A = 'https://aws.amazon.com'
+    tab = _tab(('Compute', [('AWS Security Agent', f'{A}/security-agent/'), ('AWS Continuum', f'{A}/continuum/'),
+                            ('AWS Old', f'{A}/old/'), ('AWS Gone', f'{A}/gone/')] +
+               [(f'AWS Keep{i}', f'{A}/keep{i}/') for i in range(30)]))
+    removed = prune_services(tab, {f'{A}/security-agent/': (200, f'{A}/continuum/?trk=x'),
+                                   f'{A}/old/': (404, f'{A}/old/'),
+                                   f'{A}/gone/': (200, f'{A}/?trk=x')})  # generic page: no successor
+    assert removed == {
+        match_key('AWS Security Agent'): {'reason': 'page redirects to AWS Continuum', 'successor': 'AWS Continuum',
+                                          'successor_link': f'{A}/continuum/'},
+        match_key('AWS Old'): {'reason': 'HTTP 404', 'successor': None, 'successor_link': None},
+        match_key('AWS Gone'): {'reason': f'product page redirects to the generic page {A}/?trk=x',
+                                'successor': None, 'successor_link': None}}
+
+
+def test_prune_reports_nothing_when_guard_skips():
+    from lambda_handler import prune_services
+    tab = _tab(('Compute', [(f'AWS S{i}', f'https://aws.amazon.com/s{i}/') for i in range(10)]))
+    assert prune_services(tab, {f'https://aws.amazon.com/s{i}/': (404, None) for i in range(5)}) == {}
+
+
+def test_prune_names_no_successor_that_is_removed_itself():
+    from lambda_handler import prune_services, match_key
+    A = 'https://aws.amazon.com'
+    tab = _tab(('Compute', [('AWS A', f'{A}/a/'), ('AWS B', f'{A}/b/')] +
+               [(f'AWS Keep{i}', f'{A}/keep{i}/') for i in range(30)]))
+    removed = prune_services(tab, {f'{A}/a/': (200, f'{A}/b/'), f'{A}/b/': (404, f'{A}/b/')})
+    assert removed[match_key('AWS A')]['successor'] is None

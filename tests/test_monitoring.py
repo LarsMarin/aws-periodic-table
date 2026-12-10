@@ -117,10 +117,10 @@ def test_waf_blocks_every_path_the_site_does_not_serve(cf_resources):
     served = re.compile(match['RegexString'])
     # every file the Lambda may write (IAM PutObject in template.yaml) must stay reachable
     for path in ['/', '/index.html', '/index_directory.html', '/index_esc.html', '/index_scrape.html',
-                 '/manifest.json', '/sw.js', '/icon-192.png', '/icon-512.png']:
+                 '/manifest.json', '/sw.js', '/icon-192.png', '/icon-512.png', '/history.html']:
         assert served.search(path), path
     for path in ['/.env', '/.git/config', '/login', '/wp-login.php', '/index.php', '/api/auth/session',
-                 '/index.html/../.env', '/sw.js.bak']:
+                 '/index.html/../.env', '/sw.js.bak', '/history.json']:  # history.json: the Lambda's state
         assert not served.search(path), path
     dist = cf_resources['CloudFrontDistribution']['Properties']['DistributionConfig']
     assert dist['WebACLId'] == 'WebACL.Arn'
@@ -134,3 +134,35 @@ def test_unknown_paths_show_the_table_but_keep_their_error_status(cf_resources):
     assert set(by_code) == {403, 404}  # S3 via OAC and the WAF rule OnlyServedPaths answer 403
     for e in by_code.values():
         assert e['ResponsePagePath'] == '/${ObjectKey}' and e['ResponseCode'] == 404
+
+
+def _statements(resources):
+    """Policy statements of the Lambda role; !If conditions resolved to their 'true' branch."""
+    role = next(r for r in resources.values() if r['Type'] == 'AWS::IAM::Role'
+                and 'lambda.amazonaws.com' in str(r['Properties']['AssumeRolePolicyDocument']))
+    out = []
+    for st in role['Properties']['Policies'][0]['PolicyDocument']['Statement']:
+        st = st[1] if isinstance(st, list) else st
+        out.append(st)
+    return out
+
+
+def _resources_for(statements, action):
+    res = []
+    for st in statements:
+        acts = st['Action'] if isinstance(st['Action'], list) else [st['Action']]
+        if action in acts:
+            res += st['Resource'] if isinstance(st['Resource'], list) else [st['Resource']]
+    return res
+
+
+def test_lambda_may_keep_its_history_state_and_nothing_more(resources):
+    sts = _statements(resources)
+    assert {'arn:aws:s3:::${Bucket}/history.html', 'arn:aws:s3:::${Bucket}/history.json'} <= set(
+        _resources_for(sts, 's3:PutObject'))
+    assert set(_resources_for(sts, 's3:GetObject')) == {'arn:aws:s3:::${Bucket}/${Key}',
+                                                        'arn:aws:s3:::${Bucket}/history.json'}
+    # ListBucket so a missing history.json reads as NoSuchKey (first run) instead of AccessDenied. No s3:prefix
+    # condition: GetObject's implicit ListBucket check carries no prefix, so the condition would never match
+    (listing,) = [st for st in sts if 's3:ListBucket' in str(st['Action'])]
+    assert listing['Resource'] == 'arn:aws:s3:::${Bucket}' and 'Condition' not in listing
