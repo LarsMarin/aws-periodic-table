@@ -70,6 +70,15 @@ Resources:
           CachedMethods: [GET, HEAD]
           Compress: true
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # CachingOptimized
+        # Unknown paths (403 from S3 via OAC or from the WAF rule OnlyServedPaths) show the table, but keep
+        # status 404: no soft 404 for search engines, and scanners stay recognizable by their 4xx.
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponsePagePath: !Sub "/${ObjectKey}"
+            ResponseCode: 404
+          - ErrorCode: 404
+            ResponsePagePath: !Sub "/${ObjectKey}"
+            ResponseCode: 404
         HttpVersion: http2and3
         WebACLId: !GetAtt WebACL.Arn
 

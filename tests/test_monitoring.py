@@ -124,3 +124,13 @@ def test_waf_blocks_every_path_the_site_does_not_serve(cf_resources):
         assert not served.search(path), path
     dist = cf_resources['CloudFrontDistribution']['Properties']['DistributionConfig']
     assert dist['WebACLId'] == 'WebACL.Arn'
+
+
+def test_unknown_paths_show_the_table_but_keep_their_error_status(cf_resources):
+    # people who mistype a path see the table; crawlers and scanners still get a 404 (no soft 404),
+    # and access_log_stats still recognizes scanners by their 4xx
+    errors = cf_resources['CloudFrontDistribution']['Properties']['DistributionConfig']['CustomErrorResponses']
+    by_code = {e['ErrorCode']: e for e in errors}
+    assert set(by_code) == {403, 404}  # S3 via OAC and the WAF rule OnlyServedPaths answer 403
+    for e in by_code.values():
+        assert e['ResponsePagePath'] == '/${ObjectKey}' and e['ResponseCode'] == 404
