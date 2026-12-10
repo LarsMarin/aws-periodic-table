@@ -9,6 +9,8 @@ VISIT_GAP without a request). visitor_device / visitor_search: device of each pe
 people came from, each once per person and day. visit_referrer: referrer of the first page view of each visit. IP + user agent is only held in memory to count, never written.
 Bot = bot user agent, or a client (IP) that got a 4xx for a path browsers never request by themselves
 (scans for /.env, /login, ...): the site serves only a handful of files, so people hardly ever see a 4xx.
+Also bot: a person (IP + user agent) who views no page that day, e.g. crawlers with a browser user agent that
+ask http:// for /robots.txt and never follow the redirect. Visits count from their first page view.
 
 Run from the repo root: AWS_PROFILE=... python3 debug/access_log_stats.py [bucket] [out.csv]
 """
@@ -63,24 +65,36 @@ def scanners(records):
     return {r['c-ip'] for r in records if r.get('c-ip') and is_scan(r)}
 
 
+def day_of(r):
+    return datetime.fromtimestamp(int(float(r['timestamp'])), timezone.utc).date().isoformat()
+
+
+def is_page_view(r):
+    precache = (r.get('cs(Referer)') or '').endswith('/sw.js')  # service worker install, nobody looked
+    return str(r.get('sc-status')) in ('200', '304') and PAGE.search(r.get('cs-uri-stem') or '-') and not precache
+
+
 def breakdown(records):
     records = list(records)
     scan = scanners(records)
+    # people (IP + user agent per day) who viewed a page; the rest, e.g. crawlers with a browser user agent
+    # that never follow the redirect to HTTPS, count as bots. Held in memory only.
+    viewers = {(day_of(r), r['c-ip'], r.get('cs(User-Agent)')) for r in records if r.get('c-ip') and is_page_view(r)}
     counts = Counter()
     last_seen = {}
     searched = set()
     landing = set()  # people whose visit has no page view yet
     for r in sorted(records, key=lambda r: float(r['timestamp'])):
-        day = datetime.fromtimestamp(int(float(r['timestamp'])), timezone.utc).date().isoformat()
+        day = day_of(r)
         path = (r.get('cs-uri-stem') or '-')[:80]
         status = str(r.get('sc-status') or '-')
         browser, system, device, bot = client(r.get('cs(User-Agent)'))
-        bot = bot or (r.get('c-ip') in scan if r.get('c-ip') else is_scan(r))  # early logs have no c-ip
+        person = (day, r.get('c-ip'), r.get('cs(User-Agent)'))
+        bot = bot or (r['c-ip'] in scan or person not in viewers if r.get('c-ip') else is_scan(r))  # early logs: no c-ip
         counts[(day, 'traffic', 'Bot' if bot else 'Mensch')] += 1
         if bot:
             continue
         if r.get('c-ip'):
-            person = (day, r['c-ip'], r.get('cs(User-Agent)'))
             t = float(r['timestamp'])
             if person not in last_seen:
                 counts[(day, 'visitors', 'Besucher')] += 1
@@ -90,7 +104,6 @@ def breakdown(records):
                 searched.add((person, engine))
                 counts[(day, 'visitor_search', engine)] += 1
             if t - last_seen.get(person, -VISIT_GAP - 1) > VISIT_GAP:
-                counts[(day, 'visitors', 'Besuche')] += 1
                 landing.add(person)
             last_seen[person] = t
         dims = [('country', r.get('c-country') or '-'),
@@ -99,12 +112,11 @@ def breakdown(records):
                 ('status', status[:1] + 'xx' if status[:1].isdigit() else status),
                 ('cache', r.get('x-edge-result-type') or '-'),
                 ('browser', browser), ('os', system), ('device', device)]
-        precache = (r.get('cs(Referer)') or '').endswith('/sw.js')  # service worker install, nobody looked
-        if status in ('200', '304') and PAGE.search(path) and not precache:
+        if is_page_view(r):
             dims.append(('page', path))
-            if r.get('c-ip') and person in landing:
+            if r.get('c-ip') and person in landing:  # a visit counts from its first page view
                 landing.discard(person)
-                dims.append(('visit_referrer', referrer(r.get('cs(Referer)'))))
+                dims += [('visitors', 'Besuche'), ('visit_referrer', referrer(r.get('cs(Referer)')))]
         for dim in dims:
             counts[(day, *dim)] += 1
     by_group = {}

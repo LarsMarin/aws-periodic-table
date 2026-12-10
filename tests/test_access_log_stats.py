@@ -54,11 +54,12 @@ def test_client_that_scans_for_missing_paths_is_a_bot_even_with_a_browser_user_a
     rows = S.breakdown([
         rec(**scanner),  # opens the page first, looks like a person
         rec(**scanner, **{'cs-uri-stem': '/.env', 'sc-status': '403'}),
+        rec(),
         rec(**{'cs-uri-stem': '/favicon.ico', 'sc-status': '403'}),  # browsers ask for it by themselves
     ])
     get = {(r['dimension'], r['value']): r['requests'] for r in rows}
-    assert get[('traffic', 'Bot')] == 2 and get[('traffic', 'Mensch')] == 1
-    assert ('country', 'NL') not in get and get[('country', 'DE')] == 1
+    assert get[('traffic', 'Bot')] == 2 and get[('traffic', 'Mensch')] == 2
+    assert ('country', 'NL') not in get and get[('country', 'DE')] == 2
 
 
 def test_visitors_are_distinct_people_and_a_visit_ends_after_30_minutes_without_requests():
@@ -119,3 +120,19 @@ def test_a_visit_counts_the_referrer_of_its_first_page_view():
     ])
     assert {r['value']: r['requests'] for r in rows if r['dimension'] == 'visit_referrer'} == {
         'linkedin.com': 1, '(direkt)': 1}
+
+
+def test_only_people_who_view_a_page_are_people():
+    import access_log_stats as S
+    t = 1796458336
+    rows = S.breakdown([
+        rec(timestamp=str(t)),
+        rec(timestamp=str(t + 31 * 60), **{'cs-uri-stem': '/sw.js'}),  # update check, nobody looks: no visit
+        # browser user agent, never follows the redirect to HTTPS: a crawler
+        rec(timestamp=str(t), **{'c-ip': '203.0.113.7', 'cs-uri-stem': '/robots.txt', 'sc-status': '301'}),
+    ])
+    get = {(r['dimension'], r['value']): r['requests'] for r in rows}
+    assert get[('visitors', 'Besucher')] == 1
+    assert get[('visitors', 'Besuche')] == 1
+    assert get[('traffic', 'Mensch')] == 2
+    assert get[('traffic', 'Bot')] == 1
