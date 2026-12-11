@@ -150,7 +150,25 @@ else
             }]
         }' \
         --region $REGION
-    
+
+    # Versioning: history.json is the only copy of the service history (the pages are rebuilt every run)
+    aws s3api put-bucket-versioning \
+        --bucket $WEBSITE_BUCKET \
+        --versioning-configuration Status=Enabled \
+        --region $REGION
+    aws s3api put-bucket-lifecycle-configuration \
+        --bucket $WEBSITE_BUCKET \
+        --lifecycle-configuration '{
+            "Rules": [{
+                "ID": "expire-old-versions",
+                "Status": "Enabled",
+                "Filter": {},
+                "NoncurrentVersionExpiration": {"NoncurrentDays": 90},
+                "Expiration": {"ExpiredObjectDeleteMarker": true}
+            }]
+        }' \
+        --region $REGION
+
     print_info "✓ Website bucket created"
 fi
 echo ""
