@@ -33,6 +33,7 @@ def html():
                         'services': [{'name': 'Athena', 'symbol': 'A', 'row': 1, 'column': 1, 'full_name': 'Amazon Athena',
                                       'desc': 'Query data in S3 using SQL', 'prefix': 'Amazon',
                                       'link': 'https://aws.amazon.com/athena/', 'category': 'Analytics'}]}],
+        'last_update': 'December 10, 2026',
         'data_sources': [{'filename': 'index.html', 'label': 'Directory', 'active': True},
                          {'filename': 'index_esc.html', 'label': 'ESC', 'active': False}],
     }
@@ -225,3 +226,9 @@ def test_tab_links_are_absolute_so_they_work_on_the_404_page(html):
 
 def test_tab_pages_link_to_the_history(html):
     assert 'href="/history.html"' in html
+
+
+def test_history_link_sits_in_the_header_below_the_last_update(html):
+    # in the footer alone nobody saw it
+    header = html[html.index('<h1 class="Title">'):html.index('<main')]
+    assert 'href="/history.html"' in header and header.index('Last Update') < header.index('/history.html')
