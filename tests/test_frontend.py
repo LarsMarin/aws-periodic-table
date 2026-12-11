@@ -33,7 +33,7 @@ def html():
                         'services': [{'name': 'Athena', 'symbol': 'A', 'row': 1, 'column': 1, 'full_name': 'Amazon Athena',
                                       'desc': 'Query data in S3 using SQL', 'prefix': 'Amazon',
                                       'link': 'https://aws.amazon.com/athena/', 'category': 'Analytics'}]}],
-        'last_update': 'December 10, 2026',
+        'last_update': 'December 10, 2026', 'history_since': 'December 10, 2026',
         'data_sources': [{'filename': 'index.html', 'label': 'Directory', 'active': True},
                          {'filename': 'index_esc.html', 'label': 'ESC', 'active': False}],
     }
@@ -232,3 +232,14 @@ def test_history_link_sits_in_the_header_below_the_last_update(html):
     # in the footer alone nobody saw it
     header = html[html.index('<h1 class="Title">'):html.index('<main')]
     assert 'href="/history.html"' in header and header.index('Last Update') < header.index('/history.html')
+
+
+def test_header_history_link_is_a_button(html):
+    # a plain text link was overlooked; a button stands out
+    header = html[html.index('<h1 class="Title">'):html.index('<main')]
+    assert '<a href="/history.html" class="history-button">' in header
+    assert re.search(r'\.history-button\s*\{[^}]*background-color:\s*#c15300', html)
+
+
+def test_history_button_says_since_when(html):
+    assert '<a href="/history.html" class="history-button">What changed since December 10, 2026</a>' in html

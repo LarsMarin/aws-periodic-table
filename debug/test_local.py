@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 import os
 import argparse
+import io
+import json
+from datetime import date
 import types
 from unittest.mock import MagicMock
 
@@ -41,7 +44,7 @@ def save_html(**kwargs):
     
     # Bestimme Ausgabedatei basierend auf dem Key
     key = kwargs.get('Key', 'output.html')
-    if key.startswith('test_'):
+    if key.startswith(('test_', 'history.')):
         out_path = f'../{key}'
     else:
         out_path = '../output.html'
@@ -53,6 +56,8 @@ def save_html(**kwargs):
     return {}
 
 mock_s3.put_object = save_html
+# history.json as a first run leaves it, so the header button shows its "since" date
+mock_s3.get_object = lambda **kwargs: {'Body': io.BytesIO(json.dumps({'since': date.today().isoformat()}).encode())}
 
 # Load lambda_handler.py as a module and override its S3 client
 with open('lambda_handler.py', 'r', encoding='utf-8') as fh:

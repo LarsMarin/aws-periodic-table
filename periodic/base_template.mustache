@@ -243,6 +243,23 @@
       position: relative;
     }
     
+    .history-button {
+      display: inline-block;
+      padding: 6px 16px;
+      background-color: #c15300;
+      color: white;
+      border-radius: 6px;
+      font-weight: bold;
+      font-size: clamp(13px, 1.2vw, 18px);
+      text-decoration: none;
+      letter-spacing: 0.5px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+      transition: all 0.3s ease;
+    }
+
+    .history-button:hover { background-color: #555; transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.3); }
+    .history-button:focus-visible { outline: 2px solid #c15300; outline-offset: 2px; }
+
     .tab:hover {
       background-color: #555;
       transform: translateY(-2px);
@@ -785,8 +802,8 @@
         </a>
         <div style="align-self: flex-start;">
           <h1 class="Title">{{title}}</h1>
-          {{#last_update}}<div style="font-size: 1.2vw; color: #666; font-weight: normal; margin-top: 5px;">Last Update: {{last_update}}</div>{{/last_update}}
-          <div style="font-size: clamp(12px, 1.2vw, 20px); margin-top: 5px;"><a href="/history.html">What changed</a></div>
+          {{#last_update}}<div style="font-size: clamp(11px, 0.9vw, 14px); color: #666; font-weight: normal; margin-top: 5px;">Last Update: {{last_update}}</div>{{/last_update}}
+          <div style="margin-top: 8px;"><a href="/history.html" class="history-button">What changed{{#history_since}} since {{history_since}}{{/history_since}}</a></div>
           {{#esc_region}}<div style="font-size: 1.0vw; color: #0066cc; font-weight: bold; margin-top: 5px;">Region: {{esc_region}}</div>{{/esc_region}}
           {{#esc_note}}<div style="font-size: 0.9vw; color: #666; font-style: italic; margin-top: 3px;">{{esc_note}}</div>{{/esc_note}}
         </div>

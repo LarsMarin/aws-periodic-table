@@ -281,3 +281,15 @@ def test_history_never_fails_the_run(monkeypatch, capsys):
     monkeypatch.setattr(L, 'load_history_notes', MagicMock(side_effect=ValueError('bad note')))
     L.record_history('bucket', tiles(*KEEP), {})
     assert 'WARNING: history' in capsys.readouterr().out and client.put_object.call_count == 0
+
+
+def test_history_since_labels_the_first_recorded_day(capsys):
+    from unittest.mock import MagicMock
+    client = MagicMock()
+    client.get_object.return_value = {'Body': MagicMock(read=lambda: json.dumps({'since': DAY1}).encode())}
+    assert L.history_since(client, 'bucket') == 'December 10, 2026'
+    client.get_object.side_effect = _client_error('NoSuchKey')
+    assert L.history_since(client, 'bucket') is None
+    client.get_object.side_effect = _client_error('AccessDenied')  # the button never fails the run
+    assert L.history_since(client, 'bucket') is None
+    assert 'WARNING: history since unavailable' in capsys.readouterr().out

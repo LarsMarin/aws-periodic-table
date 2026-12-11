@@ -1230,6 +1230,7 @@ def lambda_handler(event, context):
         })
     
     global_regions = load_global_regions()
+    since = history_since(s3, bucket) if bucket else None
 
     # Für jede Datenquelle eine HTML-Datei generieren
     for source in SUPPORTED_SOURCES:
@@ -1255,6 +1256,7 @@ def lambda_handler(event, context):
             periodic_data['favicon_data_uri'] = FAVICON_DATA_URI  # Eingebettetes Favicon
             periodic_data['font_data_uri'] = FONT_DATA_URI  # Eingebettete Schrift (kein Google Fonts)
             periodic_data['last_update'] = datetime.now().strftime('%B %d, %Y')  # Aktuelles Datum
+            periodic_data['history_since'] = since
             
             # ESC Filter und Global Regions nur für Global-Tabs (scrape und directory)
             if source in ['scrape', 'directory']:
@@ -1345,6 +1347,20 @@ def load_history(client, bucket_name):
         raise
 
 
+def since_label(since):
+    return f"{history.MONTHS[int(since[5:7]) - 1]} {int(since[8:10])}, {since[:4]}"
+
+
+def history_since(client, bucket_name):
+    """First recorded day for the header button; never fails the run."""
+    try:
+        state = load_history(client, bucket_name)
+        return since_label(state['since']) if state else None
+    except Exception as e:
+        print(f"WARNING: history since unavailable: {e!r}")
+        return None
+
+
 def render_history(rows, since):
     months = []
     for r in rows:
@@ -1354,8 +1370,7 @@ def render_history(rows, since):
         months[-1]['rows'].append(r)
     with open(os.path.join(os.path.dirname(__file__), 'history.mustache'), encoding='utf-8') as f:
         template = f.read()
-    since_label = f"{history.MONTHS[int(since[5:7]) - 1]} {int(since[8:10])}, {since[:4]}"
-    return pystache.render(template, {'months': months, 'since': since_label, 'logo_data_uri': LOGO_DATA_URI,
+    return pystache.render(template, {'months': months, 'since': since_label(since), 'logo_data_uri': LOGO_DATA_URI,
                                       'favicon_data_uri': FAVICON_DATA_URI, 'font_data_uri': FONT_DATA_URI})
 
 
